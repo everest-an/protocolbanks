@@ -1,5 +1,10 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+  // Put metadata in <head> for every crawler. Next.js only blocks metadata for
+  // the user agents in this list by default (mostly social bots); search and AI
+  // crawlers otherwise receive it later in the streamed body. Match every UA so
+  // Googlebot gets the title, description and canonical in the head.
+  htmlLimitedBots: /.*/,
   eslint: {
     // Set to false to enforce lint checks during builds
     ignoreDuringBuilds: false,
@@ -7,13 +12,6 @@ const nextConfig = {
   typescript: {
     // Set to false to catch type errors before deployment
     ignoreBuildErrors: false,
-  },
-  experimental: {
-    // Put metadata in <head> for every crawler. Next.js blocks metadata for
-    // social bots by default, but search and AI crawlers otherwise receive it
-    // later in the streamed body; Googlebot should see the title and
-    // description in the head on the first byte.
-    htmlLimitedBots: /.*/,
   },
   images: {
     unoptimized: true,
