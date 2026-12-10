@@ -2,6 +2,14 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { AlertTriangle } from "lucide-react"
 import Link from "next/link"
+import type { Metadata } from "next"
+
+export const metadata: Metadata = {
+  title: "Risk Disclosure — Protocol Bank",
+  description:
+    "The risks of agent commerce, non-custodial payments and AI trading on Hyperliquid. Read before funding an agent or a trading wallet.",
+  alternates: { canonical: "https://www.protocolbanks.com/risk-disclosure" },
+}
 
 export default function RiskDisclosure() {
   return (

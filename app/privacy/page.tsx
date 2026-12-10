@@ -1,6 +1,14 @@
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Shield } from "lucide-react"
+import type { Metadata } from "next"
+
+export const metadata: Metadata = {
+  title: "Privacy Policy — Protocol Bank",
+  description:
+    "What Protocol Bank collects, how it is used, and the choices you have across the agent API, wallet and hosted services.",
+  alternates: { canonical: "https://www.protocolbanks.com/privacy" },
+}
 
 export default function PrivacyPolicy() {
   return (

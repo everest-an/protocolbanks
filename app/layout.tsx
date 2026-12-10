@@ -30,10 +30,23 @@ const aeonik = localFont({
 const jetbrainsMono = JetBrains_Mono({ subsets: ["latin"], variable: "--font-jetbrains-mono" })
 
 export const metadata: Metadata = {
+  metadataBase: new URL("https://www.protocolbanks.com"),
   title: "Protocol Bank — The control plane for agent commerce",
   description:
     "One credential, one server-enforced mandate across commerce, payments and trading, with cards coming soon. Agents can buy, sell, trade and spend within limits they cannot widen.",
-  alternates: { canonical: "https://www.protocolbanks.com" },
+  applicationName: "Protocol Bank",
+  alternates: {
+    canonical: "https://www.protocolbanks.com",
+    types: {
+      "application/json": "/.well-known/agent.json",
+      "text/plain": "/llms.txt",
+      "application/vnd.oai.openapi+json": "/api/agent.openapi.json",
+    },
+  },
+  other: {
+    google: "notranslate",
+    "mobile-web-app-capable": "yes",
+  },
   manifest: "/manifest.json",
   appleWebApp: {
     capable: true,
@@ -93,22 +106,10 @@ export default function RootLayout({
   children: React.ReactNode
 }>) {
   return (
-    <html lang="en" translate="no" suppressHydrationWarning>
-      <head>
-        {/* Google Translate rewrites text nodes into <font> wrappers; React then
-            throws on the next client navigation (removeChild of a moved node).
-            The product UI is English-only by design, so the page opts out of
-            machine translation instead of shipping a crash. */}
-        <meta name="google" content="notranslate" />
-        <link rel="alternate" type="application/json" href="/.well-known/agent.json" />
-        <link rel="alternate" type="text/plain" href="/llms.txt" />
-        <link rel="alternate" type="application/vnd.oai.openapi+json" href="/api/agent.openapi.json" />
-        <meta name="mobile-web-app-capable" content="yes" />
-        <meta name="apple-mobile-web-app-capable" content="yes" />
-        <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-        <meta name="apple-mobile-web-app-title" content="Protocol Banks" />
-        <link rel="apple-touch-icon" href="/apple-icon.png" />
-        <link rel="apple-touch-startup-image" href="/apple-icon.png" />
+    <html lang="en" translate="no" suppressHydrationWarning>
+      <body
+        className={`${aeonik.variable} ${jetbrainsMono.variable} font-sans antialiased bg-background text-foreground`}
+      >
         <script
           type="application/ld+json"
           dangerouslySetInnerHTML={{
@@ -147,10 +148,6 @@ export default function RootLayout({
             }),
           }}
         />
-      </head>
-      <body
-        className={`${aeonik.variable} ${jetbrainsMono.variable} font-sans antialiased bg-background text-foreground`}
-      >
         <ThemeProvider attribute="class" defaultTheme="system" enableSystem disableTransitionOnChange>
           <UserTypeProvider>
             <AuthProvider>
