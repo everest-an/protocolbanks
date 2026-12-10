@@ -2,6 +2,14 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { AlertTriangle } from "lucide-react"
 import Link from "next/link"
+import type { Metadata } from "next"
+
+export const metadata: Metadata = {
+  title: "Terms of Service — Protocol Bank",
+  description:
+    "The terms that govern the Protocol Bank agent commerce API, trading wallet and hosted services. Read before using live funds.",
+  alternates: { canonical: "https://www.protocolbanks.com/terms" },
+}
 
 export default function TermsOfService() {
   return (

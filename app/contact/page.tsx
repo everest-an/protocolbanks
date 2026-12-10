@@ -1,6 +1,14 @@
 import { ContactForm } from "@/components/contact-form"
 import { RecaptchaScript } from "@/components/recaptcha-script"
 import { Mail, MapPin, Globe } from "lucide-react"
+import type { Metadata } from "next"
+
+export const metadata: Metadata = {
+  title: "Contact Protocol Bank — agent commerce pilots and partnerships",
+  description:
+    "Talk to the Protocol Bank team about agent commerce, a paid pilot, partnerships or the open-source server. Typical response time: 24 hours.",
+  alternates: { canonical: "https://www.protocolbanks.com/contact" },
+}
 
 export default function ContactPage() {
   return (
