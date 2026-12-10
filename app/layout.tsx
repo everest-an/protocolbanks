@@ -141,6 +141,17 @@ export default function RootLayout({
                   url: "https://www.protocolbanks.com",
                   inLanguage: "en",
                   logo: "https://www.protocolbanks.com/logo.png",
+                  sameAs: [
+                    "https://x.com/0xPrococolBank",
+                    "https://github.com/everest-an/protocolbanks",
+                    "https://discord.gg/aBeZEsfXkH",
+                    "https://t.me/protocolbanks",
+                  ],
+                  contactPoint: {
+                    "@type": "ContactPoint",
+                    contactType: "sales",
+                    url: "https://www.protocolbanks.com/contact",
+                  },
                   description:
                     "Protocol Bank builds the control plane for agent commerce: scoped credentials, server-enforced mandates, commerce orders, non-custodial execution and audit across payments and trading, with cards coming soon.",
                 },
