@@ -8,6 +8,13 @@ const nextConfig = {
     // Set to false to catch type errors before deployment
     ignoreBuildErrors: false,
   },
+  experimental: {
+    // Put metadata in <head> for every crawler. Next.js blocks metadata for
+    // social bots by default, but search and AI crawlers otherwise receive it
+    // later in the streamed body; Googlebot should see the title and
+    // description in the head on the first byte.
+    htmlLimitedBots: /.*/,
+  },
   images: {
     unoptimized: true,
   },
