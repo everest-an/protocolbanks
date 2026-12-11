@@ -14,6 +14,22 @@ const METADATA = {
 let provider: WalletConnectProvider | null = null
 let address: string | null = null
 
+function withTimeout<T>(promise: Promise<T>, ms: number, message: string): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error(message)), ms)
+    promise.then(
+      (value) => {
+        clearTimeout(timer)
+        resolve(value)
+      },
+      (error) => {
+        clearTimeout(timer)
+        reject(error)
+      },
+    )
+  })
+}
+
 export function isWalletConnectConfigured(): boolean {
   return Boolean(PROJECT_ID)
 }
@@ -26,13 +42,17 @@ export async function getWalletConnectProvider(): Promise<WalletConnectProvider>
   }
 
   if (!provider) {
-    provider = await EthereumProvider.init({
-      projectId: PROJECT_ID,
-      chains: [1],
-      optionalChains: [137, 42161, 10, 8453, 56, 43114],
-      showQrModal: true,
-      metadata: METADATA,
-    })
+    provider = await withTimeout(
+      EthereumProvider.init({
+        projectId: PROJECT_ID,
+        chains: [1],
+        optionalChains: [137, 42161, 10, 8453, 56, 43114],
+        showQrModal: true,
+        metadata: METADATA,
+      }),
+      15000,
+      "WalletConnect relay did not initialize. Try a wallet app link instead.",
+    )
     provider.on("accountsChanged", (accounts: string[]) => {
       address = accounts[0] ?? null
     })
@@ -51,9 +71,17 @@ export async function connectWalletConnect(): Promise<{
   const p = await getWalletConnectProvider()
 
   if (!p.session) {
-    await p.connect()
+    await withTimeout(
+      p.connect(),
+      120000,
+      "WalletConnect timed out. Check your network or use a wallet app link.",
+    )
   } else if (!p.accounts?.length) {
-    await p.enable()
+    await withTimeout(
+      p.enable(),
+      120000,
+      "WalletConnect timed out. Check your network or use a wallet app link.",
+    )
   }
 
   const accounts = p.accounts
