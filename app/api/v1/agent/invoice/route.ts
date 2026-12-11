@@ -3,7 +3,7 @@ import { withAgentAuth, type AgentRequest } from "@/lib/agent/auth"
 import { evaluatePolicy } from "@/lib/agent/policy"
 import { prisma } from "@/lib/prisma"
 import { generateInvoiceId, signInvoice } from "@/lib/invoice/signing"
-import { recordEvent } from "@/lib/analytics/events"
+import { recordEvent } from "@/lib/analytics/record-event"
 
 /**
  * POST /api/v1/agent/invoice — an agent asks to be paid. This creates a pending
