@@ -54,6 +54,47 @@ interface CrossChainSwapProps {
   onSwapComplete?: (tx: { hash: string; fromChain: string; toChain: string; amount: string }) => void
 }
 
+function AssetLogo({
+  src,
+  alt,
+  size,
+  className = "",
+  rounded = "rounded-full",
+}: {
+  src?: string | null
+  alt: string
+  size: number
+  className?: string
+  rounded?: string
+}) {
+  const [failed, setFailed] = useState(false)
+  const label = (alt || "?").trim().charAt(0).toUpperCase()
+
+  if (!src || failed) {
+    return (
+      <span
+        aria-label={alt}
+        title={alt}
+        className={`inline-flex shrink-0 items-center justify-center bg-muted font-semibold text-muted-foreground ${rounded} ${className}`}
+        style={{ width: size, height: size, fontSize: Math.max(10, Math.round(size * 0.4)) }}
+      >
+        {label}
+      </span>
+    )
+  }
+
+  return (
+    <Image
+      src={src}
+      alt={alt}
+      width={size}
+      height={size}
+      className={`${rounded} ${className}`}
+      onError={() => setFailed(true)}
+    />
+  )
+}
+
 export function CrossChainSwap({
   mode = "full",
   defaultFromChain = "ETH",
@@ -330,13 +371,7 @@ export function CrossChainSwap({
               const chain = SUPPORTED_CHAINS.find((c) => c.id === value)
               return chain ? (
                 <div className="flex items-center gap-2">
-                  <Image
-                    src={chain.logo || "/placeholder.svg"}
-                    alt={chain.name}
-                    width={32}
-                    height={32}
-                    className="rounded-full"
-                  />
+                  <AssetLogo src={chain.logo} alt={chain.name} size={32} />
                   <span>{chain.name}</span>
                 </div>
               ) : (
@@ -351,13 +386,7 @@ export function CrossChainSwap({
             {SUPPORTED_CHAINS.filter((c) => c.type === "EVM").map((chain) => (
               <SelectItem key={chain.id} value={chain.id}>
                 <div className="flex items-center gap-2">
-                  <Image
-                    src={chain.logo || "/placeholder.svg"}
-                    alt={chain.name}
-                    width={28}
-                    height={28}
-                    className="rounded-full"
-                  />
+                  <AssetLogo src={chain.logo} alt={chain.name} size={28} />
                   <span>{chain.name}</span>
                 </div>
               </SelectItem>
@@ -368,13 +397,7 @@ export function CrossChainSwap({
             {SUPPORTED_CHAINS.filter((c) => c.type !== "EVM").map((chain) => (
               <SelectItem key={chain.id} value={chain.id}>
                 <div className="flex items-center gap-2">
-                  <Image
-                    src={chain.logo || "/placeholder.svg"}
-                    alt={chain.name}
-                    width={28}
-                    height={28}
-                    className="rounded-full"
-                  />
+                  <AssetLogo src={chain.logo} alt={chain.name} size={28} />
                   <span>{chain.name}</span>
                 </div>
               </SelectItem>
@@ -390,13 +413,7 @@ export function CrossChainSwap({
     <Button variant="outline" className="h-12 px-3 gap-2 min-w-[120px] bg-transparent" onClick={onClick}>
       {token ? (
         <>
-          <Image
-            src={token.logo || `/placeholder.svg?height=32&width=32&query=${token.symbol}`}
-            alt={token.symbol}
-            width={32}
-            height={32}
-            className="rounded-full"
-          />
+          <AssetLogo src={token.logo} alt={token.symbol} size={32} />
           <span className="font-medium">{token.symbol}</span>
         </>
       ) : (
@@ -417,17 +434,7 @@ export function CrossChainSwap({
         {/* From Token */}
         <div className="flex flex-col items-center">
           <div className="w-16 h-16 rounded-full bg-muted flex items-center justify-center">
-            {fromToken?.logo ? (
-              <Image
-                src={fromToken.logo || "/placeholder.svg"}
-                alt={fromToken.symbol}
-                width={48}
-                height={48}
-                className="rounded-full"
-              />
-            ) : (
-              <span className="text-lg font-bold">{fromToken?.symbol?.charAt(0)}</span>
-            )}
+            <AssetLogo src={fromToken?.logo} alt={fromToken?.symbol || "Token"} size={48} />
           </div>
           <span className="text-xs text-muted-foreground mt-1 font-medium">{fromToken?.symbol}</span>
         </div>
@@ -439,17 +446,7 @@ export function CrossChainSwap({
             {route.swaps.map((swap, i) => (
               <div key={i} className="flex flex-col items-center bg-background px-3">
                 <div className="w-10 h-10 rounded-lg bg-muted border border-border flex items-center justify-center">
-                  {swap.swapperLogo ? (
-                    <Image
-                      src={swap.swapperLogo || "/placeholder.svg"}
-                      alt={swap.swapperId}
-                      width={32}
-                      height={32}
-                      className="rounded"
-                    />
-                  ) : (
-                    <span className="text-xs font-medium">{swap.swapperId.slice(0, 2)}</span>
-                  )}
+                  <AssetLogo src={swap.swapperLogo} alt={swap.swapperId} size={32} rounded="rounded" />
                 </div>
                 <span className="text-xs text-muted-foreground mt-1 max-w-[80px] truncate font-medium">
                   {swap.swapperId}
@@ -463,17 +460,7 @@ export function CrossChainSwap({
         {/* To Token */}
         <div className="flex flex-col items-center">
           <div className="w-16 h-16 rounded-full bg-muted flex items-center justify-center">
-            {toToken?.logo ? (
-              <Image
-                src={toToken.logo || "/placeholder.svg"}
-                alt={toToken.symbol}
-                width={48}
-                height={48}
-                className="rounded-full"
-              />
-            ) : (
-              <span className="text-lg font-bold">{toToken?.symbol?.charAt(0)}</span>
-            )}
+            <AssetLogo src={toToken?.logo} alt={toToken?.symbol || "Token"} size={48} />
           </div>
           <span className="text-xs text-muted-foreground mt-1 font-medium">{toToken?.symbol}</span>
         </div>
@@ -883,13 +870,7 @@ export function CrossChainSwap({
                   }}
                   className="w-full p-3 rounded-lg hover:bg-muted flex items-center gap-3 transition-colors"
                 >
-                  <Image
-                    src={token.logo || `/placeholder.svg?height=40&width=40&query=${token.symbol}`}
-                    alt={token.symbol}
-                    width={40}
-                    height={40}
-                    className="rounded-full"
-                  />
+                  <AssetLogo src={token.logo} alt={token.symbol} size={40} />
                   <div className="text-left">
                     <div className="font-medium">{token.symbol}</div>
                     <div className="text-sm text-muted-foreground">{token.name}</div>
