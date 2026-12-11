@@ -13,6 +13,8 @@ import {
   switchNetwork as switchWeb3Network,
   signERC3009Authorization as signERC3009AuthorizationWeb3,
   getInjectedEthereum,
+  getActiveEvmProvider,
+  setExternalEvmProvider,
   CHAIN_IDS,
   type ChainType,
 } from "@/lib/web3"
@@ -29,6 +31,11 @@ import {
 } from "@/lib/security/cross-function-security"
 import { ensureSiweToken, clearSiweSession, getAccessToken } from "@/lib/auth/siwe-client"
 import { requestMobileWallet } from "@/lib/wallet-deeplinks"
+import {
+  connectWalletConnect as connectWalletConnectProvider,
+  disconnectWalletConnect as disconnectWalletConnectProvider,
+  getWalletConnectAddress,
+} from "@/lib/walletconnect"
 
 interface Web3ContextType {
   wallets: {
@@ -62,6 +69,7 @@ interface Web3ContextType {
   daiBalance: string
   chainId: number
   connectWallet: (type?: ChainType) => Promise<void>
+  connectWalletConnect: () => Promise<void>
   disconnectWallet: (type?: ChainType) => void
   refreshBalances: () => Promise<void>
   isMetaMaskInstalled: boolean
@@ -359,12 +367,74 @@ export function Web3Provider({ children }: { children: ReactNode }) {
     }
   }
 
+  const connectWalletConnect = async () => {
+    setIsConnecting(true)
+    try {
+      const { address, provider } = await connectWalletConnectProvider()
+      setExternalEvmProvider(provider as any)
+      setWallets((prev) => ({ ...prev, EVM: address }))
+      setActiveChain("EVM")
+
+      try {
+        const { ethers } = await import("ethers")
+        const browserProvider = new ethers.BrowserProvider(provider as any)
+        const signer = await browserProvider.getSigner()
+        setEvmSigner(signer)
+      } catch (e) {
+        console.warn("[v0] Failed to create WalletConnect signer:", e)
+      }
+
+      let currentChainId: number = CHAIN_IDS.MAINNET
+      try {
+        const chainIdHex = (await provider.request({ method: "eth_chainId" })) as string
+        currentChainId = Number.parseInt(chainIdHex, 16)
+        setChainId(currentChainId)
+      } catch (e) {
+        console.warn("[v0] WalletConnect chain id unavailable:", e)
+      }
+
+      try {
+        await ensureSiweToken(
+          address,
+          async (message: string) =>
+            (await provider.request({
+              method: "personal_sign",
+              params: [message, address],
+            })) as string,
+          currentChainId,
+        )
+      } catch (e: any) {
+        console.warn("[Web3] WalletConnect SIWE sign-in failed:", e?.message || e)
+      }
+
+      bindSessionToWallet(sessionId, address)
+      setSecurityStatus((prev) => ({ ...prev, sessionBound: true }))
+
+      try {
+        const savedWallets = JSON.parse(localStorage.getItem("connected_wallets") || "{}")
+        savedWallets.EVM = address
+        localStorage.setItem("connected_wallets", JSON.stringify(savedWallets))
+        localStorage.setItem("active_chain", "EVM")
+      } catch (e) {
+        console.warn("[v0] Failed to save WalletConnect wallet:", e)
+      }
+
+      await refreshBalances()
+    } finally {
+      setIsConnecting(false)
+    }
+  }
+
   const disconnectWallet = (type?: ChainType) => {
     if (type) {
       setWallets((prev) => ({ ...prev, [type]: null }))
       if (type === "EVM") {
         setEvmSigner(null)
         clearSiweSession()
+        if (getWalletConnectAddress() === wallets.EVM) {
+          setExternalEvmProvider(null)
+          void disconnectWalletConnectProvider()
+        }
       }
 
       try {
@@ -520,7 +590,7 @@ export function Web3Provider({ children }: { children: ReactNode }) {
 
   // Stub functions for compatibility
   const signMessage = useCallback(async (message: string): Promise<string> => {
-    const ethereum = getInjectedEthereum() as any
+    const ethereum = getActiveEvmProvider() as any
     if (!wallets.EVM || !ethereum?.request) {
       throw new Error("Wallet not connected")
     }
@@ -569,9 +639,9 @@ export function Web3Provider({ children }: { children: ReactNode }) {
       throw new Error('EVM Wallet not connected')
     }
 
-    const ethereum = getInjectedEthereum() as any
+    const ethereum = getActiveEvmProvider() as any
     if (!ethereum) {
-      throw new Error("MetaMask not installed")
+      throw new Error("Wallet not connected")
     }
 
     try {
@@ -685,6 +755,7 @@ export function Web3Provider({ children }: { children: ReactNode }) {
         daiBalance,
         chainId,
         connectWallet,
+        connectWalletConnect,
         disconnectWallet,
         refreshBalances,
         isMetaMaskInstalled,
