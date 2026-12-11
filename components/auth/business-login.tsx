@@ -39,7 +39,7 @@ export function BusinessLogin({ onConnect, isLoading = false }: BusinessLoginPro
             </div>
             <div className="flex-1 min-w-0">
               <p className="text-lg font-semibold text-foreground">Hardware Wallet</p>
-              <p className="text-sm text-muted-foreground">Ledger, Trezor, GridPlus</p>
+              <p className="text-sm text-muted-foreground">Ledger, Trezor, GridPlus · Coming soon</p>
             </div>
             <ArrowRight className="h-6 w-6 text-amber-500/50 group-hover:text-amber-500 transition-colors flex-shrink-0" />
           </div>

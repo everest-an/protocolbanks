@@ -5,7 +5,8 @@ import { AnimatePresence } from "framer-motion"
 import { useUnifiedWallet } from "@/hooks/use-unified-wallet"
 import { useUserType } from "@/contexts/user-type-context"
 import { useAuth } from "@/contexts/auth-provider"
-import { useSafeAppKit as useAppKit, useSafeAppKitAccount as useAppKitAccount } from "@/lib/reown-safe"
+import { useSafeAppKitAccount as useAppKitAccount } from "@/lib/reown-safe"
+import { useToast } from "@/hooks/use-toast"
 import { AuthModal } from "./auth-modal"
 import { AuthModeSwitcher, type AuthMode } from "./auth-mode-switcher"
 import { PersonalLogin, type PersonalLoginMethod } from "./personal-login"
@@ -34,8 +35,8 @@ export function AuthGateway({ isOpen, onClose, onSuccess }: AuthGatewayProps) {
 
   const { connectWallet, isConnected: isWeb3Connected } = useUnifiedWallet()
   const { setUserType } = useUserType()
-  const { open: openAppKit } = useAppKit()
   const { isConnected: isReownConnected } = useAppKitAccount()
+  const { toast } = useToast()
   const { isAuthenticated, hasWallet, needsPinSetup, sendMagicLink, createWallet, refreshSession } = useAuth()
 
   // Check for successful login redirect
@@ -131,7 +132,11 @@ export function AuthGateway({ isOpen, onClose, onSuccess }: AuthGatewayProps) {
 
     try {
       if (type === "hardware") {
-        openAppKit({ view: "Connect" })
+        toast({
+          title: "Hardware wallets are coming soon",
+          description:
+            "Ledger, Trezor and GridPlus are not enabled in this build. Use MetaMask or a mobile wallet for now.",
+        })
       } else if (type === "email") {
         // Use our custom email auth for business too
         setStep("email")
