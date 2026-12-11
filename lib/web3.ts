@@ -21,6 +21,22 @@ export function getInjectedEthereum<T = any>(): T | undefined {
   return eth as T | undefined
 }
 
+type Eip1193Provider = {
+  request: (args: { method: string; params?: unknown }) => Promise<unknown>
+}
+
+let externalEvmProvider: Eip1193Provider | null = null
+
+/** Register a WalletConnect (or other non-injected) EIP-1193 provider. */
+export function setExternalEvmProvider(provider: Eip1193Provider | null): void {
+  externalEvmProvider = provider
+}
+
+/** Injected provider if present, otherwise the active WalletConnect provider. */
+export function getActiveEvmProvider(): Eip1193Provider | null {
+  return getInjectedEthereum<Eip1193Provider>() ?? externalEvmProvider
+}
+
 // Chain type definition
 export type ChainType = "EVM" | "SOLANA" | "BITCOIN" | "TRON"
 
@@ -232,7 +248,7 @@ export function getTronLinkDeepLink(): string {
 }
 
 export async function getChainId(): Promise<number> {
-  const ethereum = getInjectedEthereum()
+  const ethereum = getActiveEvmProvider()
   if (!ethereum) return CHAIN_IDS.MAINNET
   const provider = new ethers.BrowserProvider(ethereum)
   const network = await provider.getNetwork()
@@ -373,7 +389,7 @@ export const NETWORK_CONFIGS: Record<number, {
 }
 
 export async function switchNetwork(chainId: number) {
-  const ethereum = getInjectedEthereum()
+  const ethereum = getActiveEvmProvider()
   if (!ethereum) return
 
   const hexChainId = "0x" + chainId.toString(16)
@@ -417,7 +433,7 @@ const CONTRACT_CACHE_TTL_MS = 5 * 60 * 1000 // 5 minutes
 const contractExistsCache: Record<string, { exists: boolean; timestamp: number }> = {}
 
 export async function getTokenBalance(walletAddress: string, tokenAddress: string): Promise<string> {
-  const ethereum = getInjectedEthereum()
+  const ethereum = getActiveEvmProvider()
   if (!ethereum) {
     return "0"
   }
@@ -501,7 +517,7 @@ export async function sendToken(tokenAddress: string, toAddress: string, amount:
     throw new Error("Bitcoin transfers are not yet supported. Please use an EVM chain.")
   }
 
-  const ethereum = getInjectedEthereum()
+  const ethereum = getActiveEvmProvider()
   if (!ethereum) {
     throw new Error("Wallet is not available")
   }
@@ -703,9 +719,9 @@ export async function signERC3009Authorization(
   validAfter: number
   validBefore: number
 }> {
-  const ethereum = getInjectedEthereum()
+  const ethereum = getActiveEvmProvider()
   if (!ethereum) {
-    throw new Error("MetaMask is not available")
+    throw new Error("Wallet is not available")
   }
 
   const provider = new ethers.BrowserProvider(ethereum)
@@ -769,9 +785,9 @@ export async function executeERC3009Transfer(
   amount: string,
   auth: { v: number; r: string; s: string; nonce: string; validAfter: number; validBefore: number },
 ): Promise<string> {
-  const ethereum = getInjectedEthereum()
+  const ethereum = getActiveEvmProvider()
   if (!ethereum) {
-    throw new Error("MetaMask is not available")
+    throw new Error("Wallet is not available")
   }
 
   const provider = new ethers.BrowserProvider(ethereum)
