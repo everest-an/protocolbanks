@@ -3,7 +3,7 @@ import { withAgentAuth, type AgentRequest } from "@/lib/agent/auth"
 import { evaluatePolicy } from "@/lib/agent/policy"
 import { planFeeBps } from "@/lib/billing/plans"
 import { resolveAgentForWallet } from "@/lib/trading/agent"
-import { recordEvent } from "@/lib/analytics/events"
+import { recordEvent } from "@/lib/analytics/record-event"
 
 /**
  * POST /api/v1/agent/orders — a partner places an order for the account the API

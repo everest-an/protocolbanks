@@ -179,7 +179,7 @@ export const POST = withAuth(async (req, address) => {
           )
         }
         await markApproved(address)
-        void import("@/lib/analytics/events").then(({ recordEvent }) =>
+        void import("@/lib/analytics/record-event").then(({ recordEvent }) =>
           recordEvent({ name: "live_approved", wallet: address }),
         )
         return NextResponse.json({ ok: true, result })

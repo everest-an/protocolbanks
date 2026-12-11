@@ -42,24 +42,6 @@ export interface EventInput {
   props?: Record<string, unknown>
 }
 
-/** Fire-and-forget: analytics must never break a page or a trade. */
-export async function recordEvent(input: EventInput): Promise<void> {
-  try {
-    const { prisma } = await import("@/lib/prisma")
-    await prisma.usageEvent.create({
-      data: {
-        name: input.name,
-        wallet: input.wallet ? input.wallet.toLowerCase() : null,
-        anon_id: input.anonId ? String(input.anonId).slice(0, 64) : null,
-        path: input.path ? String(input.path).slice(0, 200) : null,
-        props: (input.props ?? {}) as object,
-      },
-    })
-  } catch (e) {
-    console.warn("[events] skipped:", e)
-  }
-}
-
 const ANON_KEY = "pb_anon_id"
 
 export function getAnonId(): string {

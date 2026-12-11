@@ -16,7 +16,7 @@ jest.mock("@/lib/services/api-key-service", () => ({
   APIKeyService: jest.fn().mockImplementation(() => ({ create: mockCreate })),
 }))
 
-jest.mock("@/lib/analytics/events", () => ({ recordEvent: jest.fn() }))
+jest.mock("@/lib/analytics/record-event", () => ({ recordEvent: jest.fn() }))
 
 jest.mock("@/lib/billing/stripe", () => ({
   getPlanForWallet: jest.fn().mockResolvedValue({ plan: "sandbox", status: "none" }),

@@ -3,14 +3,11 @@
  * come from the session — never from the request body.
  */
 jest.mock("@/lib/middleware/api-auth", () => ({ requireAuth: jest.fn() }))
-jest.mock("@/lib/analytics/events", () => {
-  const actual = jest.requireActual("@/lib/analytics/events")
-  return { ...actual, recordEvent: jest.fn() }
-})
+jest.mock("@/lib/analytics/record-event", () => ({ recordEvent: jest.fn() }))
 
 import { POST } from "@/app/api/events/route"
 import { requireAuth } from "@/lib/middleware/api-auth"
-import { recordEvent } from "@/lib/analytics/events"
+import { recordEvent } from "@/lib/analytics/record-event"
 
 const authMock = requireAuth as jest.Mock
 const recordMock = recordEvent as jest.Mock

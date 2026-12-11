@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server"
 import type { NextRequest } from "next/server"
-import { isEventName, recordEvent } from "@/lib/analytics/events"
+import { isEventName } from "@/lib/analytics/events"
+import { recordEvent } from "@/lib/analytics/record-event"
 import { requireAuth } from "@/lib/middleware/api-auth"
 
 /**

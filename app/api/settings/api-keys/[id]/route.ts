@@ -9,7 +9,7 @@ import { type NextRequest, NextResponse } from 'next/server';
 import { APIKeyService } from '@/lib/services/api-key-service';
 import { withAuth } from '@/lib/middleware/api-auth';
 import { resolveAgentPolicy } from '@/lib/agent/policy';
-import { recordEvent } from '@/lib/analytics/events';
+import { recordEvent } from '@/lib/analytics/record-event';
 
 const apiKeyService = new APIKeyService();
 

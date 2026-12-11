@@ -4,11 +4,11 @@
  */
 jest.mock("@/lib/middleware/api-key-auth", () => ({ withAPIKeyAuth: (handler: unknown) => handler }))
 jest.mock("@/lib/trading/agent", () => ({ resolveAgentForWallet: jest.fn() }))
-jest.mock("@/lib/analytics/events", () => ({ recordEvent: jest.fn() }))
+jest.mock("@/lib/analytics/record-event", () => ({ recordEvent: jest.fn() }))
 
 import { POST } from "@/app/api/v1/agent/orders/route"
 import { resolveAgentForWallet } from "@/lib/trading/agent"
-import { recordEvent } from "@/lib/analytics/events"
+import { recordEvent } from "@/lib/analytics/record-event"
 
 const WALLET = "0x1111111111111111111111111111111111111111"
 const resolveMock = resolveAgentForWallet as jest.Mock

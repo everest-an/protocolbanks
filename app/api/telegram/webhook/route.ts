@@ -13,7 +13,7 @@
 // and only the configured owner chat is answered.
 import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
-import { recordEvent } from '@/lib/analytics/events'
+import { recordEvent } from '@/lib/analytics/record-event'
 import type { Prisma } from '@prisma/client'
 import { PRESETS, resolveStrategyProfile } from '@/lib/trading/strategy-profile'
 import type { RiskConfig } from '@/lib/trading/risk'

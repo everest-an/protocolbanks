@@ -10,7 +10,7 @@ import { withAuth } from '@/lib/middleware/api-auth';
 import { resolveAgentPolicy } from '@/lib/agent/policy';
 import { PLANS, planAllowsMoreKeys } from '@/lib/billing/plans';
 import { getPlanForWallet } from '@/lib/billing/stripe';
-import { recordEvent } from '@/lib/analytics/events';
+import { recordEvent } from '@/lib/analytics/record-event';
 import { prisma } from '@/lib/prisma';
 
 const apiKeyService = new APIKeyService();

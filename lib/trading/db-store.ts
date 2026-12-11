@@ -192,7 +192,7 @@ export async function recordTradeOpened(walletAddress: string, trade: OpenedTrad
         status: "open",
       },
     })
-    const { recordEvent } = await import("@/lib/analytics/events")
+    const { recordEvent } = await import("@/lib/analytics/record-event")
     void recordEvent({
       name: "trade_opened",
       wallet: walletAddress,

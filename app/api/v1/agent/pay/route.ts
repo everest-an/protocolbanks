@@ -17,7 +17,7 @@ import {
 import { getTokenAddress } from "@/lib/erc3009"
 import { submitTransferWithAuthorization } from "@/lib/services/relayer-submit"
 import { webhookTriggerService } from "@/lib/services/webhook-trigger-service"
-import { recordEvent } from "@/lib/analytics/events"
+import { recordEvent } from "@/lib/analytics/record-event"
 import { CommerceError, getPaymentOrder, markOrderPaid, releaseOrderPayment, reserveOrderPayment } from "@/lib/agent/commerce"
 
 /**
