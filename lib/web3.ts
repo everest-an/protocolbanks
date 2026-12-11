@@ -220,6 +220,17 @@ export function getMetaMaskDeepLink(path = ""): string {
   return `https://metamask.app.link/dapp/${currentUrl}`
 }
 
+/**
+ * TronLink mobile deep link (v4.10+): open this dapp in TronLink's browser,
+ * where `window.tronWeb` is injected. Docs:
+ * https://docs.tronlink.org/tronlink-app/deeplink/open-dapp
+ */
+export function getTronLinkDeepLink(): string {
+  if (typeof window === "undefined") return ""
+  const param = encodeURIComponent(JSON.stringify({ url: window.location.href }))
+  return `tronlinkoutside://pull.activity?param=${param}`
+}
+
 export async function getChainId(): Promise<number> {
   const ethereum = getInjectedEthereum()
   if (!ethereum) return CHAIN_IDS.MAINNET
@@ -633,6 +644,14 @@ export async function connectTron(): Promise<string> {
 
     // Check if TronLink is installed
     if (!window.tronWeb) {
+         if (isMobileDevice()) {
+             try {
+                 window.location.assign(getTronLinkDeepLink())
+                 return ""
+             } catch {
+                 // Fall through to the download page if the scheme is blocked.
+             }
+         }
          window.open("https://www.tronlink.org/", "_blank")
          throw new Error("Please install TronLink wallet. Opening download page...")
     }
