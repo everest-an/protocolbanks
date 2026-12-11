@@ -9,6 +9,7 @@ import { UserTypeProvider } from "@/contexts/user-type-context"
 import { AuthProvider } from "@/contexts/auth-provider"
 import { ThemeProvider } from "@/components/theme-provider"
 import { AppShell } from "@/components/app-shell"
+import { MobileWalletDialog } from "@/components/mobile-wallet-dialog"
 
 export const dynamic = "force-dynamic"
 
@@ -166,6 +167,7 @@ export default function RootLayout({
                 <DemoProvider>
                   <div className="relative min-h-screen flex flex-col pb-safe">
                     <AppShell>{children}</AppShell>
+                    <MobileWalletDialog />
                   </div>
                 </DemoProvider>
               </Web3Provider>
