@@ -1,4 +1,5 @@
 ﻿import type { Metadata } from "next"
+import { OG_IMAGE } from "@/lib/seo"
 import { GuideArticle } from "@/components/guides/guide-article"
 
 export const metadata: Metadata = {
@@ -7,6 +8,7 @@ export const metadata: Metadata = {
     "Momentum, funding carry and mean reversion are strategies the builder supplies. The control plane enforces the limits and audit; we do not sell returns.",
   alternates: { canonical: "https://www.protocolbanks.com/guides/ai-trading-strategies" },
   openGraph: {
+    images: [OG_IMAGE],
     title: "AI Trading Strategies: For Agent Builders",
     description:
       "What an agent can execute, what it cannot enforce, and why the policy layer matters more than another signal.",

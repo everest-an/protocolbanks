@@ -1,4 +1,5 @@
 ﻿import type { Metadata } from "next"
+import { OG_IMAGE } from "@/lib/seo"
 import { GuideArticle } from "@/components/guides/guide-article"
 
 export const metadata: Metadata = {
@@ -7,6 +8,7 @@ export const metadata: Metadata = {
     "Paper trading runs the same Agent API against real market data and simulated money. Test the policy, the refusals and the integration before going live.",
   alternates: { canonical: "https://www.protocolbanks.com/guides/crypto-paper-trading" },
   openGraph: {
+    images: [OG_IMAGE],
     title: "Crypto Paper Trading: A Sandbox for Agent Builders",
     description:
       "The zero-risk path to test an agent: same endpoints, real market data, simulated fills, and a policy you can exercise before funding a live account.",

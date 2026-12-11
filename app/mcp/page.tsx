@@ -6,6 +6,7 @@ export const metadata: Metadata = {
   title: "MCP Server - Agent commerce from any chat",
   description:
     "Protocol Bank ships a Model Context Protocol server: discover services, create and accept quotes, deliver orders, pay through EIP-3009/x402, and control a trading-only agent — from Claude or any MCP host.",
+  alternates: { canonical: "https://www.protocolbanks.com/mcp" },
 }
 
 const TOOLS = [

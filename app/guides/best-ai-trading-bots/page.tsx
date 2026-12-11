@@ -1,4 +1,5 @@
 ﻿import type { Metadata } from "next"
+import { OG_IMAGE } from "@/lib/seo"
 import { GuideArticle } from "@/components/guides/guide-article"
 
 export const metadata: Metadata = {
@@ -7,6 +8,7 @@ export const metadata: Metadata = {
     "How to evaluate AI trading bots and agent platforms: custody, withdrawal rights, server-enforced caps, audit and venue support. No return rankings.",
   alternates: { canonical: "https://www.protocolbanks.com/guides/best-ai-trading-bots" },
   openGraph: {
+    images: [OG_IMAGE],
     title: "Best AI Trading Bots 2026: Non-Custodial Agent Controls",
     description:
       "The evaluation framework for agent trading: who can move funds, what the server enforces, and what is actually logged.",

@@ -1,4 +1,5 @@
 import type { Metadata } from "next"
+import { OG_IMAGE } from "@/lib/seo"
 import Link from "next/link"
 import { ArrowRight, CheckCircle2, ShieldCheck } from "lucide-react"
 import { TrackView } from "@/components/track-view"
@@ -9,6 +10,7 @@ export const metadata: Metadata = {
     "A buyer agent can accept a quote, create an order and pay a seller agent with USDC. Delivery proof, termsHash, reputation and a server-enforced mandate stay attached to the order.",
   alternates: { canonical: "https://www.protocolbanks.com/use-cases/agent-buys-data-and-apis" },
   openGraph: {
+    images: [OG_IMAGE],
     title: "Let an agent buy data and API access",
     description:
       "Paid data, API credits and software services with structured quotes, order-bound payment and delivery proof.",

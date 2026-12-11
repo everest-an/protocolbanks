@@ -1,4 +1,5 @@
 ﻿import type { Metadata } from "next"
+import { OG_IMAGE } from "@/lib/seo"
 import { GuideArticle } from "@/components/guides/guide-article"
 
 export const metadata: Metadata = {
@@ -7,6 +8,7 @@ export const metadata: Metadata = {
     "How to build a Hyperliquid trading bot with the Agent API: approveAgent trading-only rights, server-enforced caps, and audit. Bring your own strategy.",
   alternates: { canonical: "https://www.protocolbanks.com/guides/hyperliquid-trading-bot" },
   openGraph: {
+    images: [OG_IMAGE],
     title: "Hyperliquid Trading Bot: Non-Custodial Agent Execution",
     description:
       "The builder's flow: agent wallet approval, scoped API key, policy caps and receipts — without custody.",

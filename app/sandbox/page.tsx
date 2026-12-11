@@ -1,5 +1,6 @@
 import Link from "next/link"
 import type { Metadata } from "next"
+import { OG_IMAGE } from "@/lib/seo"
 import { ArrowRight } from "lucide-react"
 import { SandboxKeys } from "@/components/sandbox-keys"
 import { TrackView } from "@/components/track-view"
@@ -10,6 +11,7 @@ export const metadata: Metadata = {
     "Create two disposable API keys and a live agent-commerce quote in seconds. Read, accept, deliver against the real Protocol Banks API. No wallet, no signup.",
   alternates: { canonical: "https://www.protocolbanks.com/sandbox" },
   openGraph: {
+    images: [OG_IMAGE],
     title: "Sandbox - try agent commerce without a wallet",
     description:
       "Two disposable keys, one live quote, zero setup. Run the buyer and seller side of an agent-commerce order in under a minute.",

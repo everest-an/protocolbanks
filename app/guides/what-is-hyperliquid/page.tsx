@@ -1,4 +1,5 @@
 ﻿import type { Metadata } from "next"
+import { OG_IMAGE } from "@/lib/seo"
 import { GuideArticle } from "@/components/guides/guide-article"
 
 export const metadata: Metadata = {
@@ -7,6 +8,7 @@ export const metadata: Metadata = {
     "Hyperliquid explained for agent builders: a Layer 1 for perpetual futures, on-chain order book, agent wallets with trading-only permissions and why it is the first execution adapter.",
   alternates: { canonical: "https://www.protocolbanks.com/guides/what-is-hyperliquid" },
   openGraph: {
+    images: [OG_IMAGE],
     title: "What is Hyperliquid? The Venue Behind Agent Trading",
     description:
       "Perpetual futures, an on-chain order book and agent wallets — the venue an AI trading agent can use without custody.",

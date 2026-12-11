@@ -1,4 +1,5 @@
 import type { Metadata } from "next"
+import { OG_IMAGE } from "@/lib/seo"
 import { GuideArticle } from "@/components/guides/guide-article"
 
 export const metadata: Metadata = {
@@ -7,6 +8,7 @@ export const metadata: Metadata = {
     "approveAgent separates trading rights from withdrawal rights. Why that wallet boundary matters for AI agents, and how builders use it with a server-enforced policy.",
   alternates: { canonical: "https://www.protocolbanks.com/guides/trading-only-permissions" },
   openGraph: {
+    images: [OG_IMAGE],
     title: "Trading-Only Permissions: Safety Bedrock for Agent Wallets",
     description:
       "The architecture that makes an agent's worst case the budget you approve: trading rights at the venue, no withdrawal path.",

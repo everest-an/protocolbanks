@@ -1,4 +1,5 @@
 import type { Metadata } from "next"
+import { OG_IMAGE } from "@/lib/seo"
 import { GuideArticle } from "@/components/guides/guide-article"
 
 export const metadata: Metadata = {
@@ -7,6 +8,7 @@ export const metadata: Metadata = {
     "How AI agent trading works for builders: scoped keys, server-enforced caps, trading-only wallets and audit. Build with the Agent API; the cockpit is a demo.",
   alternates: { canonical: "https://www.protocolbanks.com/guides/ai-crypto-trading" },
   openGraph: {
+    images: [OG_IMAGE],
     title: "AI Crypto Trading: A Builder's Guide to Agent Controls",
     description:
       "The builder's stack for agent trading: one key per agent, policy caps, a trading-only wallet, and receipts. Bring your own strategy.",
