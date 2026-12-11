@@ -27,7 +27,6 @@ import {
   detectCombinedAttack,
   bindSessionToWallet,
   verifySessionBinding,
-  signEvent,
 } from "@/lib/security/cross-function-security"
 import { ensureSiweToken, clearSiweSession, getAccessToken } from "@/lib/auth/siwe-client"
 import { requestMobileWallet } from "@/lib/wallet-deeplinks"
@@ -480,6 +479,57 @@ export function Web3Provider({ children }: { children: ReactNode }) {
   }
 
   useEffect(() => {
+    let detachProviderListeners: (() => void) | null = null
+
+    const handleAccountsChanged = (accounts: string[]) => {
+      console.log("[v0] Accounts changed:", accounts)
+      if (accounts.length === 0) {
+        disconnectWallet("EVM")
+      } else {
+        setWallets((prev) => {
+          const newWallets = { ...prev, EVM: accounts[0] }
+          try {
+            const saved = JSON.parse(localStorage.getItem("connected_wallets") || "{}")
+            saved.EVM = accounts[0]
+            localStorage.setItem("connected_wallets", JSON.stringify(saved))
+          } catch (e) {
+            console.warn("[v0] Failed to update localStorage:", e)
+          }
+          return newWallets
+        })
+        // Stored SIWE token belongs to the previous account — drop it so the
+        // next API call (or reconnect) triggers a fresh sign-in.
+        if (!getAccessToken(accounts[0])) {
+          clearSiweSession()
+        }
+        bindSessionToWallet(sessionId, accounts[0])
+        refreshBalances()
+      }
+    }
+
+    const handleChainChanged = (chainIdHex: string) => {
+      console.log("[v0] Chain changed:", chainIdHex)
+      const newChainId = Number.parseInt(chainIdHex, 16)
+      setChainId(newChainId)
+      setSecurityStatus((prev) => ({ ...prev, stateConsistent: false }))
+      refreshBalances().then(() => {
+        setSecurityStatus((prev) => ({ ...prev, stateConsistent: true }))
+      })
+    }
+
+    const attachProviderListeners = () => {
+      const ethereum = getInjectedEthereum() as any
+      if (!ethereum?.on || !ethereum?.removeListener) return
+
+      detachProviderListeners?.()
+      ethereum.on("accountsChanged", handleAccountsChanged)
+      ethereum.on("chainChanged", handleChainChanged)
+      detachProviderListeners = () => {
+        ethereum.removeListener("accountsChanged", handleAccountsChanged)
+        ethereum.removeListener("chainChanged", handleChainChanged)
+      }
+    }
+
     const checkMetaMask = async () => {
       try {
         const available = isMetaMaskAvailable()
@@ -496,6 +546,7 @@ export function Web3Provider({ children }: { children: ReactNode }) {
 
           const cid = await getChainId()
           setChainId(cid)
+          attachProviderListeners()
         }
       } catch (e) {
         // A broken/conflicting injected provider (e.g. TronLink shim) must
@@ -505,7 +556,20 @@ export function Web3Provider({ children }: { children: ReactNode }) {
       }
     }
 
-    checkMetaMask()
+    void checkMetaMask()
+
+    // The provider may only appear after this page loads: the user installs
+    // the extension, unlocks it, or the extension reloads. Re-check instead of
+    // leaving the Connect button stuck in "install" state.
+    const recheckProvider = () => {
+      void checkMetaMask()
+    }
+    const recheckProviderWhenVisible = () => {
+      if (document.visibilityState === "visible") recheckProvider()
+    }
+    window.addEventListener("ethereum#initialized", recheckProvider)
+    window.addEventListener("focus", recheckProvider)
+    document.addEventListener("visibilitychange", recheckProviderWhenVisible)
 
     try {
       const savedWalletsStr = localStorage.getItem("connected_wallets")
@@ -525,58 +589,14 @@ export function Web3Provider({ children }: { children: ReactNode }) {
       console.error("[v0] Failed to parse saved wallets", e)
     }
 
-    if (isMetaMaskAvailable()) {
-      const accountsChangedHash = signEvent("accounts_changed_listener", {})
-      const chainChangedHash = signEvent("chain_changed_listener", {})
+    // Attach immediately for the common case where the provider exists at load.
+    attachProviderListeners()
 
-      const handleAccountsChanged = (accounts: string[]) => {
-        console.log("[v0] Accounts changed:", accounts)
-        if (accounts.length === 0) {
-          disconnectWallet("EVM")
-        } else {
-          setWallets((prev) => {
-            const newWallets = { ...prev, EVM: accounts[0] }
-            try {
-              const saved = JSON.parse(localStorage.getItem("connected_wallets") || "{}")
-              saved.EVM = accounts[0]
-              localStorage.setItem("connected_wallets", JSON.stringify(saved))
-            } catch (e) {
-              console.warn("[v0] Failed to update localStorage:", e)
-            }
-            return newWallets
-          })
-          // Stored SIWE token belongs to the previous account — drop it so the
-          // next API call (or reconnect) triggers a fresh sign-in.
-          if (!getAccessToken(accounts[0])) {
-            clearSiweSession()
-          }
-          bindSessionToWallet(sessionId, accounts[0])
-          refreshBalances()
-        }
-      }
-
-      const handleChainChanged = (chainIdHex: string) => {
-        console.log("[v0] Chain changed:", chainIdHex)
-        const newChainId = Number.parseInt(chainIdHex, 16)
-        setChainId(newChainId)
-        setSecurityStatus((prev) => ({ ...prev, stateConsistent: false }))
-        refreshBalances().then(() => {
-          setSecurityStatus((prev) => ({ ...prev, stateConsistent: true }))
-        })
-      }
-
-      const ethereum = getInjectedEthereum() as any
-      if (!ethereum?.on || !ethereum?.removeListener) {
-        return
-      }
-
-      ethereum.on("accountsChanged", handleAccountsChanged)
-      ethereum.on("chainChanged", handleChainChanged)
-
-      return () => {
-        ethereum.removeListener("accountsChanged", handleAccountsChanged)
-        ethereum.removeListener("chainChanged", handleChainChanged)
-      }
+    return () => {
+      window.removeEventListener("ethereum#initialized", recheckProvider)
+      window.removeEventListener("focus", recheckProvider)
+      document.removeEventListener("visibilitychange", recheckProviderWhenVisible)
+      detachProviderListeners?.()
     }
   }, [sessionId])
 
