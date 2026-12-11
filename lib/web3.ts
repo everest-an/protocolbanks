@@ -220,6 +220,20 @@ export function getMetaMaskDeepLink(path = ""): string {
   return `https://metamask.app.link/dapp/${currentUrl}`
 }
 
+/**
+ * On a mobile browser there is no injected provider. Open MetaMask with this
+ * dapp so the user can connect inside the wallet's in-app browser, where
+ * `window.ethereum` exists. Returns false on desktop or when the URL is not
+ * available, so callers can fall back to the install message.
+ */
+export function openMetaMaskApp(): boolean {
+  if (typeof window === "undefined" || !isMobileDevice()) return false
+  const link = getMetaMaskDeepLink()
+  if (!link) return false
+  window.location.assign(link)
+  return true
+}
+
 export async function getChainId(): Promise<number> {
   const ethereum = getInjectedEthereum()
   if (!ethereum) return CHAIN_IDS.MAINNET

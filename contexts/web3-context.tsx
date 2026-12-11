@@ -13,6 +13,7 @@ import {
   switchNetwork as switchWeb3Network,
   signERC3009Authorization as signERC3009AuthorizationWeb3,
   getInjectedEthereum,
+  openMetaMaskApp,
   CHAIN_IDS,
   type ChainType,
 } from "@/lib/web3"
@@ -255,6 +256,11 @@ export function Web3Provider({ children }: { children: ReactNode }) {
     setIsConnecting(true)
     try {
       if (type === "EVM") {
+        // On mobile there is no injected provider. Open MetaMask with this
+        // dapp instead of failing with "wallet not installed"; inside the
+        // wallet browser `window.ethereum` exists and the normal flow runs.
+        if (!getInjectedEthereum() && openMetaMaskApp()) return
+
         const providerCheck = verifyProviderAuthenticity()
         if (!providerCheck.authentic) {
           console.warn("[v0] Provider authenticity warnings:", providerCheck.warnings)
