@@ -15,6 +15,7 @@ import {
 } from "@/components/ui/dropdown-menu"
 import { Wallet, LogOut, Copy, Check, ChevronDown, Bot, Loader2, ExternalLink } from "lucide-react"
 import { useToast } from "@/hooks/use-toast"
+import { openMetaMaskApp } from "@/lib/web3"
 
 /**
  * Wallet connect button — deliberately minimal.
@@ -41,6 +42,7 @@ export function UnifiedWalletButton() {
 
   const handleConnect = async () => {
     if (!isMetaMaskInstalled) {
+      if (openMetaMaskApp()) return
       toast({
         title: "Wallet not found",
         description: "Install MetaMask (or another injected EVM wallet) to continue.",
