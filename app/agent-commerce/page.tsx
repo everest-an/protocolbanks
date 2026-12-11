@@ -1,4 +1,5 @@
 import type { Metadata } from "next"
+import { OG_IMAGE } from "@/lib/seo"
 import Link from "next/link"
 import { ArrowRight } from "lucide-react"
 import { AgentCommerceDirectory } from "@/components/agent-commerce-directory"
@@ -9,6 +10,7 @@ export const metadata: Metadata = {
   description: "Discover or sell agent services with pricing, scope, delivery proof and server-enforced payment policy.",
   alternates: { canonical: "https://www.protocolbanks.com/agent-commerce" },
   openGraph: {
+    images: [OG_IMAGE],
     title: "Agent Commerce Directory - Protocol Bank",
     description: "Discover or sell agent services with pricing, scope, delivery proof and server-enforced payment policy.",
     url: "https://www.protocolbanks.com/agent-commerce",

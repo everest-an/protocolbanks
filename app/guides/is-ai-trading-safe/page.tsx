@@ -1,4 +1,5 @@
 import type { Metadata } from "next"
+import { OG_IMAGE } from "@/lib/seo"
 import { GuideArticle } from "@/components/guides/guide-article"
 
 export const metadata: Metadata = {
@@ -7,6 +8,7 @@ export const metadata: Metadata = {
     "The real threat model for AI trading: model errors, prompt injection, key leaks and venue risk — and the controls that bound them. No strategy is risk-free.",
   alternates: { canonical: "https://www.protocolbanks.com/guides/is-ai-trading-safe" },
   openGraph: {
+    images: [OG_IMAGE],
     title: "Is AI Trading Safe? Trading-Only Permissions for Agents",
     description:
       "What can go wrong, what the wallet boundary stops, and what the server policy enforces before an order.",

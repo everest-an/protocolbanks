@@ -146,6 +146,7 @@ export const metadata = {
   title: "Product Guide — Protocol Bank",
   description:
     "The complete functional reference for Protocol Bank: every surface, what it does, how to use it, and where its limits are.",
+  alternates: { canonical: "https://www.protocolbanks.com/product-guide" },
 }
 
 export default function ProductGuidePage() {
