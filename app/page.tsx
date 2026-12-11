@@ -7,7 +7,7 @@ import { useDemo } from "@/contexts/demo-context"
 import { useToast } from "@/hooks/use-toast"
 import { LandingPage } from "@/components/landing-page"
 import { track } from "@/lib/analytics/events"
-import { openMetaMaskApp } from "@/lib/web3"
+import { requestMobileWallet } from "@/lib/wallet-deeplinks"
 
 export default function HomePage() {
   const router = useRouter()
@@ -34,7 +34,7 @@ export default function HomePage() {
         // Same guard as the header button: never attempt EVM connect without
         // MetaMask — otherwise TronLink (if installed) hijacks the flow.
         if (!isMetaMaskInstalled) {
-          if (openMetaMaskApp()) return
+          if (requestMobileWallet()) return
           toast({
             title: "Wallet not found",
             description: "Install MetaMask (or another injected EVM wallet) to continue.",

@@ -13,7 +13,6 @@ import {
   switchNetwork as switchWeb3Network,
   signERC3009Authorization as signERC3009AuthorizationWeb3,
   getInjectedEthereum,
-  openMetaMaskApp,
   CHAIN_IDS,
   type ChainType,
 } from "@/lib/web3"
@@ -29,6 +28,7 @@ import {
   signEvent,
 } from "@/lib/security/cross-function-security"
 import { ensureSiweToken, clearSiweSession, getAccessToken } from "@/lib/auth/siwe-client"
+import { requestMobileWallet } from "@/lib/wallet-deeplinks"
 
 interface Web3ContextType {
   wallets: {
@@ -256,10 +256,10 @@ export function Web3Provider({ children }: { children: ReactNode }) {
     setIsConnecting(true)
     try {
       if (type === "EVM") {
-        // On mobile there is no injected provider. Open MetaMask with this
-        // dapp instead of failing with "wallet not installed"; inside the
+        // On mobile there is no injected provider. Open the wallet chooser
+        // instead of failing with "wallet not installed"; inside the chosen
         // wallet browser `window.ethereum` exists and the normal flow runs.
-        if (!getInjectedEthereum() && openMetaMaskApp()) return
+        if (!getInjectedEthereum() && requestMobileWallet()) return
 
         const providerCheck = verifyProviderAuthenticity()
         if (!providerCheck.authentic) {
