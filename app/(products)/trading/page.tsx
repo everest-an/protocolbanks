@@ -21,6 +21,7 @@ import {
   Share2,
   Check,
   X,
+  KeyRound,
 } from "lucide-react"
 import type { LucideIcon } from "lucide-react"
 import {
@@ -36,7 +37,17 @@ import { GlassCard, GlassCardContent, GlassCardHeader, GlassCardTitle } from "@/
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
+import { Input } from "@/components/ui/input"
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog"
 import { useToast } from "@/hooks/use-toast"
+import { useAuth } from "@/contexts/auth-provider"
+import { siweLogin } from "@/lib/auth/siwe-client"
 import { TradingLiveSetup } from "@/components/trading-live-setup"
 import { TradingCommandBar } from "@/components/trading-command-bar"
 import { track } from "@/lib/analytics/events"
@@ -130,8 +141,12 @@ const ACTIVITY_STYLE: Record<ActivityType, { icon: LucideIcon; cls: string }> = 
 // ---------------------------------------------------------------------------
 
 export default function TradingPage() {
-  const { address: walletAddress } = useUnifiedWallet()
+  const { address: walletAddress, connectWallet } = useUnifiedWallet()
+  const auth = useAuth()
   const [range, setRange] = useState<7 | 30>(30)
+  const [pinDialogOpen, setPinDialogOpen] = useState(false)
+  const [pin, setPin] = useState("")
+  const [signingIn, setSigningIn] = useState(false)
   const { toast } = useToast()
 
   useEffect(() => {
@@ -202,6 +217,55 @@ export default function TradingPage() {
           : "Trading halted. Revoke the agent wallet in Settings to fully cut off access.",
       variant: "destructive",
     })
+  }
+
+  const handlePinSignIn = async () => {
+    if (!walletAddress) {
+      toast({
+        title: "No wallet",
+        description: "Connect your wallet first.",
+        variant: "destructive",
+      })
+      return
+    }
+    if (!pin.trim()) {
+      toast({
+        title: "PIN required",
+        description: "Enter the PIN for your embedded wallet.",
+        variant: "destructive",
+      })
+      return
+    }
+
+    setSigningIn(true)
+    try {
+      await siweLogin(
+        walletAddress,
+        async (message) => {
+          const result = await auth.signMessage(message, pin)
+          if (!result.success || !result.signature) {
+            throw new Error(result.error || "The wallet did not return a signature.")
+          }
+          return result.signature
+        },
+        1,
+      )
+      setPin("")
+      setPinDialogOpen(false)
+      toast({
+        title: "Signed in",
+        description: "Trading data unlocked for this session.",
+      })
+      await mutate()
+    } catch (cause) {
+      toast({
+        title: "Sign-in failed",
+        description: cause instanceof Error ? cause.message : "Check your PIN and try again.",
+        variant: "destructive",
+      })
+    } finally {
+      setSigningIn(false)
+    }
   }
 
   const handleReset = async () => {
@@ -350,11 +414,34 @@ export default function TradingPage() {
         ) : error || !data ? (
           <GlassCard>
             <GlassCardContent className="py-12 text-center">
-              <p className="text-sm text-muted-foreground">
-                {error instanceof Error && error.message.includes("401")
-                  ? "Wallet connected, but the sign-in signature is missing or expired. Reconnect and approve the MetaMask sign-in request, then refresh."
-                  : "Could not load trading data. Please refresh the page."}
-              </p>
+              {error instanceof Error && error.message.includes("401") ? (
+                <div className="space-y-4">
+                  <p className="text-sm text-muted-foreground">
+                    Wallet connected, but the trading session is missing or expired. Sign once
+                    to unlock your paper and live board.
+                  </p>
+                  {auth.isAuthenticated && auth.user?.walletAddress ? (
+                    <Button className="gap-2" onClick={() => setPinDialogOpen(true)}>
+                      <KeyRound className="h-4 w-4" />
+                      Sign in with PIN
+                    </Button>
+                  ) : (
+                    <Button className="gap-2" onClick={() => void connectWallet()}>
+                      <Wallet className="h-4 w-4" />
+                      Reconnect wallet
+                    </Button>
+                  )}
+                  {auth.needsPinSetup && (
+                    <p className="text-xs text-amber-500">
+                      Your wallet has no PIN yet. Set it up in Settings first.
+                    </p>
+                  )}
+                </div>
+              ) : (
+                <p className="text-sm text-muted-foreground">
+                  Could not load trading data. Please refresh the page.
+                </p>
+              )}
             </GlassCardContent>
           </GlassCard>
         ) : (
@@ -811,6 +898,43 @@ export default function TradingPage() {
             </div>
           </>
         )}
+
+        <Dialog open={pinDialogOpen} onOpenChange={setPinDialogOpen}>
+          <DialogContent className="sm:max-w-sm">
+            <DialogHeader>
+              <DialogTitle>Sign in to AI Trading</DialogTitle>
+              <DialogDescription>
+                Enter the PIN for your embedded wallet. This signs a one-time SIWE message; it
+                does not move funds or expose your key.
+              </DialogDescription>
+            </DialogHeader>
+            <div className="space-y-4">
+              <Input
+                type="password"
+                inputMode="numeric"
+                autoFocus
+                value={pin}
+                onChange={(event) => setPin(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter" && !signingIn) void handlePinSignIn()
+                }}
+                placeholder="Wallet PIN"
+              />
+              <div className="flex justify-end gap-2">
+                <Button
+                  variant="outline"
+                  onClick={() => setPinDialogOpen(false)}
+                  disabled={signingIn}
+                >
+                  Cancel
+                </Button>
+                <Button onClick={() => void handlePinSignIn()} disabled={signingIn}>
+                  {signingIn ? "Signing…" : "Sign in"}
+                </Button>
+              </div>
+            </div>
+          </DialogContent>
+        </Dialog>
       </div>
     </div>
   )
