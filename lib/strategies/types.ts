@@ -20,6 +20,8 @@ export interface StrategyCandidateView {
   language: string | null
   strategyType: StrategyType
   status: StrategyStatus
+  validationStatus: "unvalidated" | "provisional" | "validated" | "failed"
+  validationSummary: Record<string, unknown> | null
   tags: string[]
   discoveredAt: string
   lastSeenAt: string
@@ -85,6 +87,7 @@ export interface StrategyDeploymentView {
   candidateName: string
   family: string
   paramsLabel: string
+  validationStatus: "unvalidated" | "provisional" | "validated" | "failed"
   stage: "paper" | "shadow" | "live"
   status: "active" | "paused" | "ended"
   budgetUsd: number

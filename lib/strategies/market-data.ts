@@ -85,3 +85,42 @@ export async function loadTournamentMarket(days = 90): Promise<MarketSeries[]> {
   }
   return series
 }
+
+/**
+ * Long-window validation data. Hyperliquid retains only ~5,000 1h candles
+ * (~209 days), but ~5,000 4h candles cover ~833 days. v2 is therefore a 4h
+ * proxy: lookbacks are scaled by four in validation-v2.ts, funding is 0, and
+ * funding-carry variants are excluded.
+ */
+export async function loadValidationMarket(days = 730): Promise<MarketSeries[]> {
+  const end = Date.now()
+  const start = end - days * 86_400_000
+  const chunk = 180 * 86_400_000
+  const series: MarketSeries[] = []
+
+  for (const coin of TOURNAMENT_COINS) {
+    const byTime = new Map<number, MarketBar>()
+    for (let from = start; from < end; from += chunk) {
+      const to = Math.min(from + chunk - 1, end)
+      const candles = await withRetry(() => client.candlesRange(coin, "4h", from, to), 3)
+      for (const candle of candles) {
+        byTime.set(candle.t, {
+          t: candle.t,
+          o: candle.o,
+          h: candle.h,
+          l: candle.l,
+          c: candle.c,
+          v: candle.v,
+          funding: 0,
+        })
+      }
+    }
+    const bars = [...byTime.values()].sort((a, b) => a.t - b.t)
+    if (bars.length < 3_000) {
+      throw new Error(`${coin}: not enough validation candles (${bars.length})`)
+    }
+    series.push({ coin, bars })
+  }
+
+  return series
+}

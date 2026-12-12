@@ -66,7 +66,7 @@ export async function getActiveDeployment(
   const deployment = await prisma.strategyDeployment.findFirst({
     where: { wallet_address: wallet, status: "active" },
     orderBy: { created_at: "desc" },
-    include: { candidate: { select: { name: true } } },
+    include: { candidate: { select: { name: true, validation_status: true } } },
   })
   if (!deployment) return null
 
@@ -76,6 +76,8 @@ export async function getActiveDeployment(
     candidateName: deployment.candidate.name,
     family: deployment.family,
     paramsLabel: paramsLabel(deployment.params, deployment.family),
+    validationStatus: deployment.candidate
+      .validation_status as StrategyDeploymentView["validationStatus"],
     stage: deployment.stage as StrategyDeploymentView["stage"],
     status: deployment.status as StrategyDeploymentView["status"],
     budgetUsd: deployment.budget_usd,
@@ -97,11 +99,20 @@ export async function deployStrategy(
   const wallet = walletAddress.toLowerCase()
   const candidate = await prisma.strategyCandidate.findUnique({
     where: { id: candidateId },
-    select: { id: true, name: true, status: true, strategy_type: true },
+    select: {
+      id: true,
+      name: true,
+      status: true,
+      strategy_type: true,
+      validation_status: true,
+    },
   })
   if (!candidate) throw new Error("Strategy not found")
   if (candidate.status !== "screened") {
     throw new Error("Only a screened strategy can be deployed to paper")
+  }
+  if (!["provisional", "validated"].includes(candidate.validation_status)) {
+    throw new Error("Strategy has not passed validation; paper deployment is blocked")
   }
   if (candidate.strategy_type !== "logic") {
     throw new Error("Code strategies cannot be deployed until the isolated worker exists")

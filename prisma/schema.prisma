@@ -2344,6 +2344,8 @@ model StrategyCandidate {
   language      String?
   strategy_type String   @default("code") // code | logic
   status        String   @default("discovered") // discovered | screened | paper | shadow | live | rejected | archived
+  validation_status  String @default("unvalidated") // unvalidated | provisional | validated | failed
+  validation_summary Json?
   tags          String[] @default([])
   submitted_by  String? // wallet that submitted it; never returned by the API
   metadata      Json?
