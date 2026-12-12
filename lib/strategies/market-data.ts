@@ -86,38 +86,79 @@ export async function loadTournamentMarket(days = 90): Promise<MarketSeries[]> {
   return series
 }
 
+const GATE_CONTRACTS: Record<string, string> = {
+  BTC: "BTC_USDT",
+  ETH: "ETH_USDT",
+  SOL: "SOL_USDT",
+}
+
+const GATE_CHUNK_SECONDS = 2_000 * 2 * 3_600
+
+interface GateCandle {
+  t: number // seconds
+  o: string
+  h: string
+  l: string
+  c: string
+  v: number
+}
+
+async function gateChunk(contract: string, from: number, to: number): Promise<GateCandle[]> {
+  const url = `https://api.gateio.ws/api/v4/futures/usdt/candlesticks?contract=${encodeURIComponent(
+    contract,
+  )}&interval=2h&from=${from}&to=${to}`
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), 30_000)
+  try {
+    const response = await fetch(url, {
+      signal: controller.signal,
+      headers: { "user-agent": "protocolbanks-strategy-lab" },
+      cache: "no-store",
+    })
+    if (!response.ok) {
+      const detail = await response.text().catch(() => "")
+      throw new Error(`Gate ${response.status}: ${detail.slice(0, 200)}`)
+    }
+    const body = (await response.json()) as GateCandle[]
+    return Array.isArray(body) ? body : []
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
 /**
- * Long-window validation data. Hyperliquid retains only ~5,000 1h candles
- * (~209 days), but ~5,000 4h candles cover ~833 days. v2 is therefore a 4h
- * proxy: lookbacks are scaled by four in validation-v2.ts, funding is 0, and
- * funding-carry variants are excluded.
+ * 2h validation data from Gate.io USDT perpetuals. Gate caps history at 10,000
+ * recent points: 2h bars cover 833 days, while 1h would cover only 416 days.
+ * Ranges are paginated at 2,000 bars and deduped. This is a cross-venue 2h
+ * proxy; funding is 0 and funding-carry variants are excluded.
  */
-export async function loadValidationMarket(days = 730): Promise<MarketSeries[]> {
-  const end = Date.now()
-  const start = end - days * 86_400_000
-  const chunk = 180 * 86_400_000
+export async function loadGateValidationMarket(days = 730): Promise<MarketSeries[]> {
+  const end = Math.floor(Date.now() / 1000)
+  const start = end - days * 86_400
   const series: MarketSeries[] = []
 
   for (const coin of TOURNAMENT_COINS) {
+    const contract = GATE_CONTRACTS[coin]
     const byTime = new Map<number, MarketBar>()
-    for (let from = start; from < end; from += chunk) {
-      const to = Math.min(from + chunk - 1, end)
-      const candles = await withRetry(() => client.candlesRange(coin, "4h", from, to), 3)
+    for (let from = start; from < end; from += GATE_CHUNK_SECONDS) {
+      const to = Math.min(from + GATE_CHUNK_SECONDS - 1, end)
+      const candles = await withRetry(() => gateChunk(contract, from, to), 3)
       for (const candle of candles) {
-        byTime.set(candle.t, {
-          t: candle.t,
-          o: candle.o,
-          h: candle.h,
-          l: candle.l,
-          c: candle.c,
-          v: candle.v,
+        const t = Number(candle.t) * 1_000
+        byTime.set(t, {
+          t,
+          o: Number(candle.o),
+          h: Number(candle.h),
+          l: Number(candle.l),
+          c: Number(candle.c),
+          v: Number(candle.v),
           funding: 0,
         })
       }
     }
     const bars = [...byTime.values()].sort((a, b) => a.t - b.t)
-    if (bars.length < 3_000) {
-      throw new Error(`${coin}: not enough validation candles (${bars.length})`)
+    if (bars.length < 8_000) {
+      throw new Error(`${coin}: not enough Gate 2h candles (${bars.length})`)
     }
     series.push({ coin, bars })
   }
