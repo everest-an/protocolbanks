@@ -2317,6 +2317,7 @@ model TradeRecord {
   pnl              Float?
   fees             Float    @default(0)
   reason           String? // the signal/reason that triggered the trade
+  strategy_deployment_id String? // attribution for a paper/live strategy deployment
   status           String   @default("open") // open | closed
   opened_at        DateTime @default(now())
   closed_at        DateTime?
@@ -2325,6 +2326,7 @@ model TradeRecord {
 
   @@index([wallet_address, opened_at])
   @@index([hyperliquid_oid])
+  @@index([strategy_deployment_id])
   @@map("trade_records")
 }
 
@@ -2353,6 +2355,7 @@ model StrategyCandidate {
   updated_at    DateTime @updatedAt
 
   evaluations StrategyEvaluation[]
+  deployments StrategyDeployment[]
 
   @@index([status, discovered_at])
   @@index([source_type])
@@ -2381,6 +2384,30 @@ model StrategyEvaluation {
   @@index([candidate_id, created_at])
   @@index([score])
   @@map("strategy_evaluations")
+}
+
+/// A strategy variant deployed to one wallet. Stage is paper | shadow | live;
+/// the agent reads the active paper deployment and runs its parameter set.
+model StrategyDeployment {
+  id             String   @id @default(uuid())
+  wallet_address String
+  candidate_id   String
+  family         String
+  params         Json
+  stage          String   @default("paper") // paper | shadow | live
+  status         String   @default("active") // active | paused | ended
+  budget_usd     Float    @default(500)
+  started_at     DateTime @default(now())
+  ended_at       DateTime?
+  metrics        Json?
+  created_at     DateTime @default(now())
+  updated_at     DateTime @updatedAt
+
+  candidate StrategyCandidate @relation(fields: [candidate_id], references: [id], onDelete: Cascade)
+
+  @@index([wallet_address, status, stage])
+  @@index([candidate_id])
+  @@map("strategy_deployments")
 }
 
 

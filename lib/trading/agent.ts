@@ -14,6 +14,12 @@
 import { HyperliquidClient, type AssetCtx } from "./hyperliquid"
 import { combineSignal, momentumZ, describeSignal, type Signal } from "./strategies"
 import {
+  evaluateRuntimeSignal,
+  shouldExitRuntime,
+  type RuntimeStrategy,
+} from "./strategy-runtime"
+import { toRuntimeStrategy } from "./deployment-runtime"
+import {
   dailyRisk,
   positionNotional,
   slippedPrice,
@@ -45,12 +51,19 @@ export class TradingAgent {
   private mode: "paper" | "live"
   /** Real-order bridge — required for live mode, ignored in paper mode. */
   private executor: LiveOrderExecutor | null
+  /** Active strategy deployment; null keeps the original momentum+funding engine. */
+  private strategy: RuntimeStrategy | null
+  private deploymentId: string | null
 
   constructor(
     store: TradingStore = getStore(),
     risk: RiskConfig = DEFAULT_RISK,
     ownerAddress: string | null = null,
-    options?: { mode?: "paper" | "live"; executor?: LiveOrderExecutor },
+    options?: {
+      mode?: "paper" | "live"
+      executor?: LiveOrderExecutor
+      strategy?: RuntimeStrategy | null
+    },
   ) {
     this.store = store
     this.risk = risk
@@ -60,6 +73,22 @@ export class TradingAgent {
     this.ownerAddress = ownerAddress ? ownerAddress.toLowerCase() : null
     this.mode = options?.mode ?? "paper"
     this.executor = options?.executor ?? null
+    this.strategy = options?.strategy ?? null
+    this.deploymentId = this.strategy?.deploymentId ?? null
+    this.applyStrategyLabel()
+  }
+
+  getDeploymentId(): string | null {
+    return this.deploymentId
+  }
+
+  /** Keep the cockpit label in sync with the deployed strategy. */
+  applyStrategyLabel(): void {
+    if (!this.strategy) return
+    const label = this.strategy.label
+    this.store.mutate((s) => {
+      s.agent.strategy = label
+    })
   }
 
   // -------------------------------------------------------------------------
@@ -102,6 +131,7 @@ export class TradingAgent {
     this.store.mutate((s) => {
       Object.assign(s, state)
     })
+    this.applyStrategyLabel()
   }
 
   /**
@@ -474,28 +504,40 @@ export class TradingAgent {
   private async applyExits(ctxByCoin: Map<string, AssetCtx>, killAll: boolean): Promise<boolean> {
     let traded = false
     const open = [...this.state().positions]
+    const takeProfitPct = this.strategy?.params.takeProfitPct ?? this.risk.takeProfitPct
+    const stopLossPct = this.strategy?.params.stopLossPct ?? this.risk.stopLossPct
     for (const p of open) {
       let reason: string | null = null
 
       if (killAll) {
         reason = "daily loss circuit breaker"
-      } else if (p.pnlPct >= this.risk.takeProfitPct * 100) {
-        reason = `take-profit +${this.risk.takeProfitPct * 100}% hit`
-      } else if (p.pnlPct <= -this.risk.stopLossPct * 100) {
-        reason = `stop-loss -${this.risk.stopLossPct * 100}% hit`
+      } else if (p.pnlPct >= takeProfitPct * 100) {
+        reason = `take-profit +${takeProfitPct * 100}% hit`
+      } else if (p.pnlPct <= -stopLossPct * 100) {
+        reason = `stop-loss -${stopLossPct * 100}% hit`
       } else {
-        // Signal fade: exit when the combined signal turns against the position
+        // Signal fade: exit when the deployed strategy says the edge is gone.
         const candles = await this.client
           .candles(p.symbol, CANDLE_INTERVAL, CANDLE_LOOKBACK_DAYS)
           .catch(() => [])
         const closes = candles.map((c) => c.c)
-        const z = momentumZ(closes)
         const ctx = ctxByCoin.get(p.symbol)
         const funding = ctx ? parseFloat(ctx.funding) || 0 : 0
-        const { score } = combineSignal(z, funding)
-        const against = p.side === "long" ? score <= -this.risk.exitFadeThreshold : score >= this.risk.exitFadeThreshold
-        if (against) {
-          reason = `signal faded (score=${score.toFixed(2)})`
+
+        if (this.strategy) {
+          if (shouldExitRuntime(closes, funding, this.strategy)) {
+            reason = "strategy signal faded"
+          }
+        } else {
+          const z = momentumZ(closes)
+          const { score } = combineSignal(z, funding)
+          const against =
+            p.side === "long"
+              ? score <= -this.risk.exitFadeThreshold
+              : score >= this.risk.exitFadeThreshold
+          if (against) {
+            reason = `signal faded (score=${score.toFixed(2)})`
+          }
         }
       }
 
@@ -594,6 +636,7 @@ export class TradingAgent {
           exitPrice: result.avgPx,
           pnl,
           fees: closedFees,
+          strategyDeploymentId: this.deploymentId,
         })
       }
       return pnl
@@ -601,6 +644,9 @@ export class TradingAgent {
 
     // Paper: simulated exit at the current mark
     let pnl: number | null = null
+    let closedSize = 0
+    let closedEntry = 0
+    let closedFees = 0
     this.store.mutate((s) => {
       const idx = s.positions.findIndex((x) => x.symbol === p.symbol && x.side === p.side)
       if (idx === -1) return
@@ -609,10 +655,26 @@ export class TradingAgent {
       const entryFee = pos.size * pos.entry * this.risk.feeRate
       const proceeds = Number((pos.allocated + pos.pnl - exitFee).toFixed(2))
       pnl = Number((pos.pnl - exitFee - entryFee).toFixed(2))
+      closedSize = pos.size
+      closedEntry = pos.entry
+      closedFees = exitFee + entryFee
       s.cash = Number((s.cash + proceeds).toFixed(2))
       s.positions.splice(idx, 1)
       this.refreshAccount(s)
     })
+    if (pnl !== null && this.ownerAddress) {
+      void recordTradeClosed(this.ownerAddress, {
+        mode: "paper",
+        symbol: p.symbol,
+        side: p.side,
+        size: closedSize,
+        entryPrice: closedEntry,
+        exitPrice: p.mark,
+        pnl,
+        fees: closedFees,
+        strategyDeploymentId: this.deploymentId,
+      })
+    }
     return pnl
   }
 
@@ -723,6 +785,7 @@ export class TradingAgent {
         fees: fee,
         reason,
         oid,
+        strategyDeploymentId: this.deploymentId,
       })
     }
     this.log("open", `Opened ${req.coin} ${req.side} at $${entryPrice.toFixed(2)} (manual order)`)
@@ -736,11 +799,15 @@ export class TradingAgent {
     }
     let traded = false
 
-    // Rank top-by-volume universe
-    const ranked = [...ctxByCoin.entries()]
+    // Rank top-by-volume universe. A deployed strategy only trades the coins
+    // that were tested in the tournament.
+    const rankedAll = [...ctxByCoin.entries()]
       .map(([coin, ctx]) => ({ coin, ctx, volumeUsd: parseFloat(ctx.dayNtlVlm) || 0 }))
       .sort((a, b) => b.volumeUsd - a.volumeUsd)
-      .slice(0, SIGNAL_UNIVERSE_SIZE)
+    const ranked = (this.strategy
+      ? rankedAll.filter((row) => this.strategy!.coins.includes(row.coin))
+      : rankedAll
+    ).slice(0, SIGNAL_UNIVERSE_SIZE)
 
     // Compute signals in parallel (candle cache keeps this cheap after warm-up)
     const signals = (
@@ -751,9 +818,17 @@ export class TradingAgent {
             .candles(coin, CANDLE_INTERVAL, CANDLE_LOOKBACK_DAYS)
             .catch(() => [])
           if (candles.length < 20) return null
-          const z = momentumZ(candles.map((c) => c.c))
           const funding = parseFloat(ctx.funding) || 0
           const markPx = parseFloat(ctx.markPx)
+          const closes = candles.map((c) => c.c)
+
+          if (this.strategy) {
+            const sig = evaluateRuntimeSignal(coin, closes, funding, this.strategy)
+            if (!sig) return null
+            return { ...sig, volumeUsd, markPx }
+          }
+
+          const z = momentumZ(closes)
           const { score, side } = combineSignal(z, funding)
           if (Math.abs(score) < this.risk.entryThreshold) return null
           const sig: Signal = {
@@ -1003,6 +1078,7 @@ export class TradingAgent {
         fees: fee,
         reason: sig.reason,
         oid,
+        strategyDeploymentId: this.deploymentId,
       })
     }
 
@@ -1117,12 +1193,13 @@ export function getAgentForWallet(
   walletAddress: string | null | undefined,
   risk: RiskConfig = DEFAULT_RISK,
   ownerAddress: string | null = walletAddress ?? null,
+  strategy: RuntimeStrategy | null = null,
 ): TradingAgent {
   if (!walletAddress) return getAgent() // guests share the demo account
   const key = walletAddress.toLowerCase()
   let agent = walletAgents.get(key)
   if (!agent) {
-    agent = new TradingAgent(getStoreForWallet(key), risk, ownerAddress)
+    agent = new TradingAgent(getStoreForWallet(key), risk, ownerAddress, { strategy })
     walletAgents.set(key, agent)
   }
   return agent
@@ -1156,6 +1233,7 @@ export async function resolveAgentForWallet(
   let risk: RiskConfig = DEFAULT_RISK
   let riskResolved = false
   let persistedPaperState: TradingState | null = null
+  let runtimeStrategy: RuntimeStrategy | null = null
   try {
     const { prisma } = await import("@/lib/prisma")
     const row = await prisma.tradingAccount.findUnique({
@@ -1170,6 +1248,27 @@ export async function resolveAgentForWallet(
       },
     })
 
+    if (row?.status !== "live") {
+      const deployment = await prisma.strategyDeployment.findFirst({
+        where: { wallet_address: key, status: "active", stage: "paper" },
+        orderBy: { created_at: "desc" },
+        select: {
+          id: true,
+          family: true,
+          params: true,
+          candidate: { select: { name: true } },
+        },
+      })
+      if (deployment) {
+        runtimeStrategy = toRuntimeStrategy({
+          id: deployment.id,
+          family: deployment.family,
+          params: deployment.params,
+          candidateName: deployment.candidate?.name,
+        })
+      }
+    }
+
     if (row?.risk_config) {
       const { resolveStrategyProfile } = await import("./strategy-profile")
       const resolved = resolveStrategyProfile(row.risk_config)
@@ -1182,12 +1281,17 @@ export async function resolveAgentForWallet(
     const liveAllowed = process.env.TRADING_LIVE_ENABLED !== "false"
     const cached = walletAgents.get(key)
     if (cached) {
-      if (riskResolved) cached.applyRiskConfig(risk)
-      if (liveAllowed && row && row.status === "live" && row.agent_approved) return cached
-      if (!cached.isLive()) return cached
-      // The durable row was revoked/demoted, or the operator disabled live
-      // trading while a warm instance still held the live executor.
-      walletAgents.delete(key)
+      if (cached.getDeploymentId() !== (runtimeStrategy?.deploymentId ?? null)) {
+        // A new paper deployment (or a stop) invalidates the cached strategy.
+        walletAgents.delete(key)
+      } else {
+        if (riskResolved) cached.applyRiskConfig(risk)
+        if (liveAllowed && row && row.status === "live" && row.agent_approved) return cached
+        if (!cached.isLive()) return cached
+        // The durable row was revoked/demoted, or the operator disabled live
+        // trading while a warm instance still held the live executor.
+        walletAgents.delete(key)
+      }
     }
 
     if (liveAllowed && row && row.status === "live" && row.agent_approved) {
@@ -1205,7 +1309,11 @@ export async function resolveAgentForWallet(
         vaultAddress: resolveVaultAddress(row.hyperliquid_address, key),
       })
       const store = getStoreForWallet(key)
-      const agent = new TradingAgent(store, risk, key, { mode: "live", executor })
+      const agent = new TradingAgent(store, risk, key, {
+        mode: "live",
+        executor,
+        strategy: runtimeStrategy,
+      })
 
       // ── Promotion is one-way, decided by the DURABLE ledger ─────────────
       // In a cold serverless instance the in-memory store is still a fresh
@@ -1226,6 +1334,7 @@ export async function resolveAgentForWallet(
         // instead of overwriting it with the last paper state.
         void persistStateToDb(key, store.get()).catch(() => {})
       }
+      agent.applyStrategyLabel()
 
       walletAgents.set(key, agent)
       return agent
@@ -1249,7 +1358,8 @@ export async function resolveAgentForWallet(
   // owner is passed so fills are recorded and the ledger survives a cold start;
   // notifications remain live-only. Restore the durable ledger once per process.
   const freshInstance = !walletAgents.has(key)
-  const agent = getAgentForWallet(key, risk, key)
+  const agent = getAgentForWallet(key, risk, key, runtimeStrategy)
   if (freshInstance && persistedPaperState) agent.hydrate(persistedPaperState)
+  agent.applyStrategyLabel()
   return agent
 }

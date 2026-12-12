@@ -61,6 +61,34 @@ Endpoints:
 - `GET /api/strategies/tournament` — latest leaderboard.
 - `GET /api/cron/strategy-tournament` — daily cron at 04:15 UTC.
 
+## Paper deployment
+
+A `screened` logic strategy can be deployed to the account's paper ledger from
+Strategy Lab.
+
+- Deployment stores the passing evaluation's exact params (family, lookback,
+  entry, exit, TP/SL, funding tilt) and a $500 paper budget.
+- The paper ledger is reset, and the agent runs only BTC / ETH / SOL with that
+  parameter set. It is still the existing agent: real market data, simulated
+  fills, same risk guards (max positions, daily loss, approval mode).
+- Trades are attributed with `strategy_deployment_id`; open and closed paper
+  fills are both recorded.
+- A cron ticks active paper deployments every 15 minutes, so forward testing
+  continues while the dashboard is closed.
+- One active deployment per wallet; deploying another ends the previous one.
+  "Stop paper" pauses new entries and leaves exits running.
+- The cockpit label shows the deployed strategy name.
+
+Endpoints:
+
+- `GET /api/strategies/deployments` — active deployment + metrics.
+- `POST /api/strategies/deployments` — `{ candidateId }`.
+- `POST /api/strategies/deployments/stop` — `{ id }`.
+- `GET /api/cron/strategy-paper` — 15-minute paper tick.
+
+Auto-promotion to shadow/live is still the next phase. No real order is placed
+by a paper deployment.
+
 ## Security model
 
 - **No execution in the web app.** The Next.js process and Vercel functions must
@@ -111,14 +139,21 @@ owner, not a global default.
 - `POST /api/strategies` — submit `{ url, name?, notes?, strategyType? }`.
 - `POST /api/strategies/tournament` — run the safe-DSL tournament.
 - `GET /api/strategies/tournament` — latest leaderboard.
+- `GET /api/strategies/deployments` — active paper deployment + metrics.
+- `POST /api/strategies/deployments` — deploy `{ candidateId }`.
+- `POST /api/strategies/deployments/stop` — stop `{ id }`.
 - `GET /api/cron/strategy-discovery` — cron-only discovery run.
 - `GET /api/cron/strategy-tournament` — cron-only tournament run.
+- `GET /api/cron/strategy-paper` — 15-minute paper deployment tick.
 
 ## Database
 
 - `strategy_candidates` — migration `scripts/046_strategy_candidates.sql`.
 - `strategy_evaluations` + candidate score fields — migration
   `scripts/047_strategy_tournament.sql`.
+- `strategy_deployments` + trade attribution — migration
+  `scripts/048_strategy_deployments.sql`.
 
 The catalog is platform-wide (no tenant RLS); `submitted_by` is internal.
-`StrategyDeployment` (paper/shadow/live per wallet) arrives with the next phase.
+`strategy_deployments` is wallet-scoped with RLS. `TradeRecord` now carries
+`strategy_deployment_id` for attribution.
