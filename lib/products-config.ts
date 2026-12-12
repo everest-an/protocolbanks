@@ -86,7 +86,7 @@ export const businessItems: ProductItem[] = [
   {
     href: "/analytics",
     title: "Analytics",
-    description: "Enterprise treasury reports and insights",
+    description: "Treasury and AI token spend analytics",
     icon: BarChart3,
   },
   {
