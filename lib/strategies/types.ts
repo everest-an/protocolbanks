@@ -46,3 +46,26 @@ export interface StrategySubmissionInput {
   notes?: string
   strategyType?: StrategyType
 }
+
+export interface TournamentLeaderboardRow {
+  id: string
+  candidateName: string
+  family: string
+  paramsLabel: string
+  returnPct: number
+  buyHoldPct: number
+  maxDrawdownPct: number
+  sharpe: number
+  trades: number
+  winRate: number
+  positiveWindows: number
+  windowReturns: number[]
+  passed: boolean
+  score: number
+}
+
+export interface TournamentLeaderboard {
+  runId: string | null
+  generatedAt: string | null
+  rows: TournamentLeaderboardRow[]
+}

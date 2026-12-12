@@ -7,6 +7,7 @@ import {
   Github,
   Link2,
   Loader2,
+  Play,
   Plus,
   Radar,
   ShieldCheck,
@@ -16,7 +17,12 @@ import { toast } from "sonner"
 import { useUnifiedWallet } from "@/hooks/use-unified-wallet"
 import { createAuthenticatedFetch } from "@/lib/authenticated-fetch"
 import { ensureSiweToken } from "@/lib/auth/siwe-client"
-import type { StrategyCatalog, StrategyCandidateView, StrategyStatus } from "@/lib/strategies/types"
+import type {
+  StrategyCatalog,
+  StrategyCandidateView,
+  StrategyStatus,
+  TournamentLeaderboard,
+} from "@/lib/strategies/types"
 import {
   GlassCard,
   GlassCardContent,
@@ -85,6 +91,8 @@ export default function StrategyLabPage() {
   const { address, isConnected, connectWallet, isConnecting, signMessage } = useUnifiedWallet()
   const [catalog, setCatalog] = useState<StrategyCatalog | null>(null)
   const [overview, setOverview] = useState<TradingOverview | null>(null)
+  const [tournament, setTournament] = useState<TournamentLeaderboard | null>(null)
+  const [runningTournament, setRunningTournament] = useState(false)
   const [stage, setStage] = useState<"all" | StrategyStatus>("all")
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -104,9 +112,10 @@ export default function StrategyLabPage() {
     try {
       const authFetch = createAuthenticatedFetch(address)
       const query = stage === "all" ? "" : `?status=${stage}`
-      const [catalogResponse, overviewResponse] = await Promise.all([
+      const [catalogResponse, overviewResponse, tournamentResponse] = await Promise.all([
         authFetch(`/api/strategies${query}`),
         authFetch(`/api/trading/overview?wallet=${address}`).catch(() => null),
+        authFetch("/api/strategies/tournament").catch(() => null),
       ])
       if (catalogResponse.status === 401) {
         setCatalog(null)
@@ -120,6 +129,9 @@ export default function StrategyLabPage() {
       setCatalog(body as StrategyCatalog)
       if (overviewResponse?.ok) {
         setOverview((await overviewResponse.json()) as TradingOverview)
+      }
+      if (tournamentResponse?.ok) {
+        setTournament((await tournamentResponse.json()) as TournamentLeaderboard)
       }
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Could not load the strategy catalog.")
@@ -143,6 +155,26 @@ export default function StrategyLabPage() {
       toast.error(cause instanceof Error ? cause.message : "Sign-in failed.")
     } finally {
       setAuthLoading(false)
+    }
+  }
+
+  const runTournament = async () => {
+    if (!address) return
+    setRunningTournament(true)
+    try {
+      const authFetch = createAuthenticatedFetch(address)
+      const response = await authFetch("/api/strategies/tournament", { method: "POST" })
+      const body = await response.json().catch(() => ({}))
+      if (!response.ok) throw new Error(body?.error || `HTTP ${response.status}`)
+      if (body.leaderboard) setTournament(body.leaderboard as TournamentLeaderboard)
+      toast.success(
+        `Tournament finished: ${body.passed ?? 0} passing variants across ${body.variants ?? 0} entries`,
+      )
+      await load()
+    } catch (cause) {
+      toast.error(cause instanceof Error ? cause.message : "Tournament failed.")
+    } finally {
+      setRunningTournament(false)
     }
   }
 
@@ -310,6 +342,93 @@ export default function StrategyLabPage() {
           </GlassCard>
         ))}
       </div>
+
+      <GlassCard>
+        <GlassCardHeader>
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <GlassCardTitle className="text-lg">Tournament leaderboard</GlassCardTitle>
+              <GlassCardDescription>
+                90 days · BTC / ETH / SOL · fees + slippage · three market windows
+              </GlassCardDescription>
+            </div>
+            <div className="flex items-center gap-2">
+              {tournament?.generatedAt && (
+                <span className="text-xs text-muted-foreground">
+                  Last run {new Date(tournament.generatedAt).toLocaleString()}
+                </span>
+              )}
+              <Button
+                size="sm"
+                className="gap-2"
+                onClick={() => void runTournament()}
+                disabled={runningTournament}
+              >
+                {runningTournament ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  <Play className="h-4 w-4" />
+                )}
+                {runningTournament ? "Running…" : "Run tournament"}
+              </Button>
+            </div>
+          </div>
+        </GlassCardHeader>
+        <GlassCardContent>
+          {tournament && tournament.rows.length > 0 ? (
+            <div className="space-y-2">
+              {tournament.rows.slice(0, 8).map((row) => (
+                <div
+                  key={row.id}
+                  className="flex flex-col gap-2 rounded-lg border border-border p-3 sm:flex-row sm:items-center sm:justify-between"
+                >
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="text-sm font-medium">{row.paramsLabel}</span>
+                      <Badge
+                        variant="outline"
+                        className={row.passed ? "border-emerald-500/40 text-emerald-500" : "border-amber-500/40 text-amber-500"}
+                      >
+                        {row.passed ? "Passed" : "Watch"}
+                      </Badge>
+                    </div>
+                    <p className="mt-0.5 text-xs text-muted-foreground">
+                      {row.candidateName} · {row.trades} trades · windows{" "}
+                      {row.windowReturns.map((value) => `${value >= 0 ? "+" : ""}${value.toFixed(1)}%`).join(" / ")}
+                    </p>
+                  </div>
+                  <div className="grid grid-cols-4 gap-4 text-xs sm:gap-6">
+                    <div>
+                      <p className="text-muted-foreground">90d</p>
+                      <p className={`font-medium tabular-nums ${row.returnPct >= 0 ? "text-emerald-500" : "text-red-500"}`}>
+                        {row.returnPct >= 0 ? "+" : ""}
+                        {row.returnPct.toFixed(2)}%
+                      </p>
+                    </div>
+                    <div>
+                      <p className="text-muted-foreground">Max DD</p>
+                      <p className="font-medium tabular-nums">{row.maxDrawdownPct.toFixed(1)}%</p>
+                    </div>
+                    <div>
+                      <p className="text-muted-foreground">Sharpe</p>
+                      <p className="font-medium tabular-nums">{row.sharpe.toFixed(2)}</p>
+                    </div>
+                    <div>
+                      <p className="text-muted-foreground">Win</p>
+                      <p className="font-medium tabular-nums">{row.winRate.toFixed(0)}%</p>
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <p className="py-4 text-sm text-muted-foreground">
+              No tournament yet. Run the first one to score 29 safe variants on 90 days of
+              BTC / ETH / SOL data.
+            </p>
+          )}
+        </GlassCardContent>
+      </GlassCard>
 
       <div className="flex flex-wrap items-center gap-2">
         {STAGES.map((item) => (

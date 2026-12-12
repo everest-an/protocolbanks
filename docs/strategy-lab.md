@@ -13,7 +13,7 @@ installed or executed. The catalog is a list of public provenance records.
 | Stage | What happens | Can trade? |
 |---|---|---|
 | discovered | Public metadata captured from GitHub or a submitted link | no |
-| screened | License, quality, logic and static checks pass | no |
+| screened | Passed the safe-DSL tournament (or manual review for code) | no |
 | paper | Forward-tested on simulated fills | no real funds |
 | shadow | Live data, signals recorded, no orders | no |
 | live | Approved deployment with a capped budget | yes |
@@ -34,6 +34,32 @@ A candidate only moves forward; the discovery upsert never moves it back.
 Discovery runs from `/api/cron/strategy-discovery` every six hours
 (`vercel.json`). It needs no user session; `GITHUB_TOKEN` raises the GitHub rate
 limit.
+
+## Tournament
+
+The tournament evaluates **safe parameter variants**, not downloaded code:
+
+- Families: momentum (± funding tilt), mean reversion, funding carry.
+- 29 variants over BTC, ETH and SOL 1h perpetual candles.
+- 90 days of data, split into three 30-day windows; each variant is scored on
+  the full period and on every window.
+- Fees: 0.045% per side; slippage: 0.05% per side; funding charged hourly on
+  the open notional.
+- Entry is filled at the next bar open (no close-price lookahead); stops and
+  takes use the bar's high/low.
+- Output: return, buy-and-hold, max drawdown, Sharpe, trades, win rate, fees,
+  funding, per-window returns and per-coin detail.
+
+A variant passes when it is profitable, Sharpe-positive, has at least 20 trades,
+max drawdown ≤ 20%, and the most recent 30-day window (the out-of-sample check)
+is positive. The best passing variant moves its curated candidate from
+`discovered` to `screened`. No real order is placed by the tournament.
+
+Endpoints:
+
+- `POST /api/strategies/tournament` — authenticated run (90 days).
+- `GET /api/strategies/tournament` — latest leaderboard.
+- `GET /api/cron/strategy-tournament` — daily cron at 04:15 UTC.
 
 ## Security model
 
@@ -83,11 +109,16 @@ owner, not a global default.
 
 - `GET /api/strategies?status=&q=&limit=` — authenticated catalog and stage counts.
 - `POST /api/strategies` — submit `{ url, name?, notes?, strategyType? }`.
+- `POST /api/strategies/tournament` — run the safe-DSL tournament.
+- `GET /api/strategies/tournament` — latest leaderboard.
 - `GET /api/cron/strategy-discovery` — cron-only discovery run.
+- `GET /api/cron/strategy-tournament` — cron-only tournament run.
 
 ## Database
 
-Table `strategy_candidates`; migration `scripts/046_strategy_candidates.sql`.
-The table is a platform-wide public catalog (no tenant RLS); `submitted_by` is
-internal. Execution tables (`StrategyEvaluation`, `StrategyDeployment`,
-tournament runs) arrive with the next phase.
+- `strategy_candidates` — migration `scripts/046_strategy_candidates.sql`.
+- `strategy_evaluations` + candidate score fields — migration
+  `scripts/047_strategy_tournament.sql`.
+
+The catalog is platform-wide (no tenant RLS); `submitted_by` is internal.
+`StrategyDeployment` (paper/shadow/live per wallet) arrives with the next phase.

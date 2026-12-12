@@ -37,6 +37,12 @@ export interface Candle {
   v: number
 }
 
+export interface FundingPoint {
+  coin: string
+  fundingRate: number
+  time: number
+}
+
 interface CacheEntry<T> {
   at: number
   data: T
@@ -97,6 +103,27 @@ export class HyperliquidClient {
         l: parseFloat(c.l as unknown as string),
         c: parseFloat(c.c as unknown as string),
         v: parseFloat(c.v as unknown as string),
+      }))
+    })
+  }
+
+  /**
+   * Hourly funding history. The venue caps a response at ~500 points, so the
+   * caller paginates by time window and dedupes.
+   */
+  async fundingHistory(coin: string, startTime: number, endTime: number): Promise<FundingPoint[]> {
+    const key = `funding:${coin}:${startTime}:${endTime}`
+    return this.cached(key, 300_000, async () => {
+      const res = await postInfo<Array<{ coin: string; fundingRate: string; time: number }>>({
+        type: "fundingHistory",
+        coin,
+        startTime,
+        endTime,
+      })
+      return (res ?? []).map((point) => ({
+        coin: point.coin,
+        fundingRate: parseFloat(point.fundingRate),
+        time: Number(point.time),
       }))
     })
   }

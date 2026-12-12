@@ -1,0 +1,330 @@
+import { momentumZ } from "@/lib/trading/strategies"
+import type { MarketBar } from "./market-data"
+
+export type StrategyFamily = "momentum" | "mean_reversion" | "funding_carry"
+
+export interface StrategyParams {
+  lookback: number
+  entry: number
+  exit: number
+  fundingWeight?: number
+  takeProfitPct: number
+  stopLossPct: number
+}
+
+export interface StrategyVariant {
+  family: StrategyFamily
+  params: StrategyParams
+  label: string
+}
+
+export interface BacktestMetrics {
+  returnPct: number
+  buyHoldPct: number
+  maxDrawdownPct: number
+  sharpe: number
+  trades: number
+  winRate: number
+  feesUsd: number
+  fundingUsd: number
+}
+
+export interface BacktestResult extends BacktestMetrics {
+  equity: number[]
+}
+
+const INITIAL_EQUITY = 10_000
+const FEE_RATE = 0.00045
+const SLIPPAGE_RATE = 0.0005
+const HOURS_PER_YEAR = 24 * 365
+
+function round(value: number, digits = 2): number {
+  const factor = 10 ** digits
+  return Math.round(value * factor) / factor
+}
+
+function fundingScore(fundingPerHour: number): number {
+  return Math.max(-1, Math.min(1, -fundingPerHour / 0.00002))
+}
+
+export function buildStrategyVariants(): StrategyVariant[] {
+  const variants: StrategyVariant[] = []
+  const takeProfitPct = 0.03
+  const stopLossPct = 0.02
+
+  for (const lookback of [12, 24, 48]) {
+    for (const fundingWeight of [0, 0.4]) {
+      // The funding tilt compresses the combined score to [-1, 1], so its
+      // entry grid is lower than the price-only grid.
+      const entries = fundingWeight ? [0.3, 0.45, 0.6] : [0.5, 0.8, 1.0]
+      for (const entry of entries) {
+        variants.push({
+          family: "momentum",
+          params: { lookback, entry, exit: 0.2, fundingWeight, takeProfitPct, stopLossPct },
+          label: `Momentum ${lookback}h · entry ${entry}${fundingWeight ? " · funding 40%" : ""}`,
+        })
+      }
+    }
+  }
+
+  for (const lookback of [12, 24, 48]) {
+    for (const entry of [1.0, 1.5, 2.0]) {
+      variants.push({
+        family: "mean_reversion",
+        params: { lookback, entry, exit: 0.3, takeProfitPct, stopLossPct },
+        label: `Mean reversion ${lookback}h · entry ${entry}`,
+      })
+    }
+  }
+
+  for (const entry of [0.00001, 0.00002]) {
+    variants.push({
+      family: "funding_carry",
+      params: { lookback: 24, entry, exit: entry * 0.5, takeProfitPct: 0.02, stopLossPct: 0.02 },
+      label: `Funding carry · ${(entry * 100).toFixed(3)}%/h`,
+    })
+  }
+
+  return variants
+}
+
+function signalFor(
+  family: StrategyFamily,
+  params: StrategyParams,
+  closes: number[],
+  index: number,
+  bar: MarketBar,
+): number {
+  const z = momentumZ(closes.slice(0, index + 1), params.lookback)
+  if (family === "momentum") {
+    const fw = params.fundingWeight ?? 0
+    const score = (1 - fw) * Math.max(-1, Math.min(1, z / 2)) + fw * fundingScore(bar.funding)
+    if (score >= params.entry) return 1
+    if (score <= -params.entry) return -1
+    return 0
+  }
+  if (family === "mean_reversion") {
+    if (z <= -params.entry) return 1
+    if (z >= params.entry) return -1
+    return 0
+  }
+  if (bar.funding >= params.entry) return -1
+  if (bar.funding <= -params.entry) return 1
+  return 0
+}
+
+function exitSignal(
+  family: StrategyFamily,
+  params: StrategyParams,
+  closes: number[],
+  index: number,
+  bar: MarketBar,
+): boolean {
+  if (family === "funding_carry") return Math.abs(bar.funding) < params.exit
+  const z = momentumZ(closes.slice(0, index + 1), params.lookback)
+  if (family === "momentum") {
+    const fw = params.fundingWeight ?? 0
+    const score = (1 - fw) * Math.max(-1, Math.min(1, z / 2)) + fw * fundingScore(bar.funding)
+    return Math.abs(score) < params.exit
+  }
+  return Math.abs(z) < params.exit
+}
+
+function sharpe(equity: number[]): number {
+  if (equity.length < 3) return 0
+  const returns: number[] = []
+  for (let i = 1; i < equity.length; i += 1) {
+    if (equity[i - 1] > 0) returns.push(equity[i] / equity[i - 1] - 1)
+  }
+  if (returns.length < 2) return 0
+  const mean = returns.reduce((a, b) => a + b, 0) / returns.length
+  const variance = returns.reduce((a, b) => a + (b - mean) ** 2, 0) / returns.length
+  const std = Math.sqrt(variance)
+  if (std < 1e-12) return 0
+  return (mean / std) * Math.sqrt(HOURS_PER_YEAR)
+}
+
+/**
+ * Deterministic long/short backtest. Signals are computed on a closed bar and
+ * filled at the next bar open; stops/takes are checked on the current bar's
+ * high/low. Funding is charged hourly on the open notional.
+ */
+export function backtestBars(
+  bars: MarketBar[],
+  family: StrategyFamily,
+  params: StrategyParams,
+): BacktestResult {
+  const startIndex = Math.min(params.lookback + 2, Math.max(0, bars.length - 1))
+  let equity = INITIAL_EQUITY
+  let peak = equity
+  let worstDrawdown = 0
+  let position: { side: 1 | -1; entryPx: number; notional: number } | null = null
+  let pendingSide: 1 | -1 | null = null
+  let feesUsd = 0
+  let fundingUsd = 0
+  const tradeReturns: number[] = []
+  const equityCurve: number[] = [equity]
+  const closes: number[] = []
+
+  const markEquity = (value: number) => {
+    equity = value
+    if (equity > peak) peak = equity
+    const drawdown = peak > 0 ? ((peak - equity) / peak) * 100 : 0
+    if (drawdown > worstDrawdown) worstDrawdown = drawdown
+  }
+
+  const closePosition = (rawExitPx: number) => {
+    if (!position) return
+    const exitPx =
+      position.side === 1
+        ? rawExitPx * (1 - SLIPPAGE_RATE)
+        : rawExitPx * (1 + SLIPPAGE_RATE)
+    const pnl =
+      position.side === 1
+        ? position.notional * (exitPx / position.entryPx - 1)
+        : position.notional * (1 - exitPx / position.entryPx)
+    const fee = position.notional * FEE_RATE
+    feesUsd += fee
+    markEquity(equity + pnl - fee)
+    tradeReturns.push(pnl - fee)
+    position = null
+  }
+
+  for (let i = 0; i < bars.length; i += 1) {
+    const bar = bars[i]
+    closes.push(bar.c)
+
+    if (i < startIndex) {
+      equityCurve.push(equity)
+      continue
+    }
+
+    if (!position && pendingSide) {
+      const entryPx =
+        pendingSide === 1 ? bar.o * (1 + SLIPPAGE_RATE) : bar.o * (1 - SLIPPAGE_RATE)
+      const notional = equity
+      const fee = notional * FEE_RATE
+      feesUsd += fee
+      markEquity(equity - fee)
+      position = { side: pendingSide, entryPx, notional }
+      pendingSide = null
+    }
+
+    if (position) {
+      const fundingDelta = -position.side * position.notional * bar.funding
+      fundingUsd += fundingDelta
+      markEquity(equity + fundingDelta)
+
+      const stopPx =
+        position.side === 1
+          ? position.entryPx * (1 - params.stopLossPct)
+          : position.entryPx * (1 + params.stopLossPct)
+      const takePx =
+        position.side === 1
+          ? position.entryPx * (1 + params.takeProfitPct)
+          : position.entryPx * (1 - params.takeProfitPct)
+
+      let exitPx: number | null = null
+      if (position.side === 1) {
+        if (bar.l <= stopPx) exitPx = stopPx
+        else if (bar.h >= takePx) exitPx = takePx
+      } else if (bar.h >= stopPx) {
+        exitPx = stopPx
+      } else if (bar.l <= takePx) {
+        exitPx = takePx
+      }
+
+      if (exitPx === null && exitSignal(family, params, closes, i, bar)) {
+        exitPx = bar.c
+      }
+
+      if (exitPx !== null) closePosition(exitPx)
+    }
+
+    if (!position && !pendingSide) {
+      const side = signalFor(family, params, closes, i, bar)
+      if (side !== 0) pendingSide = side as 1 | -1
+    }
+
+    equityCurve.push(equity)
+  }
+
+  if (position) closePosition(bars[bars.length - 1]?.c ?? 0)
+  if (equityCurve.length === 0) equityCurve.push(equity)
+
+  const first = bars[startIndex]?.c ?? 0
+  const last = bars[bars.length - 1]?.c ?? 0
+  const buyHoldPct = first > 0 ? ((last / first) - 1) * 100 : 0
+  const wins = tradeReturns.filter((pnl) => pnl > 0).length
+
+  return {
+    returnPct: round(((equity / INITIAL_EQUITY) - 1) * 100),
+    buyHoldPct: round(buyHoldPct),
+    maxDrawdownPct: round(worstDrawdown),
+    sharpe: round(sharpe(equityCurve), 3),
+    trades: tradeReturns.length,
+    winRate: tradeReturns.length ? round((wins / tradeReturns.length) * 100, 1) : 0,
+    feesUsd: round(feesUsd),
+    fundingUsd: round(fundingUsd),
+    equity: equityCurve,
+  }
+}
+
+export interface AggregateMetrics extends BacktestMetrics {
+  coins: number
+}
+
+export function aggregateResults(results: BacktestResult[]): AggregateMetrics {
+  if (results.length === 0) {
+    return {
+      returnPct: 0,
+      buyHoldPct: 0,
+      maxDrawdownPct: 0,
+      sharpe: 0,
+      trades: 0,
+      winRate: 0,
+      feesUsd: 0,
+      fundingUsd: 0,
+      coins: 0,
+    }
+  }
+
+  const totalTrades = results.reduce((sum, result) => sum + result.trades, 0)
+  const weightedWins = results.reduce((sum, result) => sum + (result.winRate / 100) * result.trades, 0)
+
+  return {
+    returnPct: round(results.reduce((sum, result) => sum + result.returnPct, 0) / results.length),
+    buyHoldPct: round(results.reduce((sum, result) => sum + result.buyHoldPct, 0) / results.length),
+    maxDrawdownPct: round(Math.max(...results.map((result) => result.maxDrawdownPct))),
+    sharpe: round(results.reduce((sum, result) => sum + result.sharpe, 0) / results.length, 3),
+    trades: totalTrades,
+    winRate: totalTrades ? round((weightedWins / totalTrades) * 100, 1) : 0,
+    feesUsd: round(results.reduce((sum, result) => sum + result.feesUsd, 0)),
+    fundingUsd: round(results.reduce((sum, result) => sum + result.fundingUsd, 0)),
+    coins: results.length,
+  }
+}
+
+export function scoreAggregate(
+  full: AggregateMetrics,
+  windows: AggregateMetrics[],
+): { score: number; passed: boolean; positiveWindows: number } {
+  const positiveWindows = windows.filter((window) => window.returnPct > 0).length
+  const outOfSample = windows[windows.length - 1]
+  const score =
+    full.sharpe * 0.8 +
+    full.returnPct / 10 +
+    positiveWindows * 0.2 -
+    full.maxDrawdownPct / 20
+
+  // The last window is the out-of-sample check. A strategy must make money
+  // overall AND in the most recent regime, not just in one historical pocket.
+  const passed =
+    full.returnPct > 0 &&
+    full.sharpe > 0 &&
+    full.trades >= 20 &&
+    full.maxDrawdownPct <= 20 &&
+    (outOfSample?.returnPct ?? 0) > 0
+
+  return { score: round(score, 3), passed, positiveWindows }
+}

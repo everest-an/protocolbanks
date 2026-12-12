@@ -1,0 +1,76 @@
+import { Prisma } from "@prisma/client"
+import { prisma } from "@/lib/prisma"
+import type { StrategyFamily } from "./backtest"
+
+interface CuratedSpec {
+  key: string
+  name: string
+  summary: string
+  family: StrategyFamily
+  tags: string[]
+}
+
+const CURATED: CuratedSpec[] = [
+  {
+    key: "curated:momentum-funding",
+    name: "Momentum + Funding (curated)",
+    summary:
+      "Risk-adjusted momentum with an optional hourly funding tilt. Long/short BTC, ETH and SOL perps with a stop, take-profit and signal fade.",
+    family: "momentum",
+    tags: ["momentum", "funding", "perpetuals", "hyperliquid"],
+  },
+  {
+    key: "curated:mean-reversion",
+    name: "Mean Reversion (curated)",
+    summary:
+      "Fades stretched moves using a rolling z-score. Exits when the z-score returns toward zero; fixed stop and take-profit.",
+    family: "mean_reversion",
+    tags: ["mean-reversion", "perpetuals", "hyperliquid"],
+  },
+  {
+    key: "curated:funding-carry",
+    name: "Funding Carry (curated)",
+    summary:
+      "Takes the side paid by hourly funding: short when funding is positive, long when it is negative, with a fixed stop and take-profit.",
+    family: "funding_carry",
+    tags: ["funding", "carry", "perpetuals", "hyperliquid"],
+  },
+]
+
+export async function ensureCuratedCandidates(): Promise<Map<StrategyFamily, { id: string; name: string }>> {
+  const result = new Map<StrategyFamily, { id: string; name: string }>()
+
+  for (const spec of CURATED) {
+    const candidate = await prisma.strategyCandidate.upsert({
+      where: { source_key: spec.key },
+      create: {
+        source_key: spec.key,
+        source_type: "curated",
+        source_url: "https://www.protocolbanks.com/strategies",
+        name: spec.name,
+        summary: spec.summary,
+        license: "PROPRIETARY",
+        strategy_type: "logic",
+        status: "discovered",
+        tags: spec.tags,
+        metadata: {
+          curated: true,
+          family: spec.family,
+        } as Prisma.InputJsonValue,
+      },
+      update: {
+        name: spec.name,
+        summary: spec.summary,
+        tags: spec.tags,
+        last_seen_at: new Date(),
+        metadata: {
+          curated: true,
+          family: spec.family,
+        } as Prisma.InputJsonValue,
+      },
+    })
+    result.set(spec.family, { id: candidate.id, name: candidate.name })
+  }
+
+  return result
+}
