@@ -2345,14 +2345,42 @@ model StrategyCandidate {
   tags          String[] @default([])
   submitted_by  String? // wallet that submitted it; never returned by the API
   metadata      Json?
+  best_score    Float?
+  last_evaluated_at DateTime?
   discovered_at DateTime @default(now())
   last_seen_at  DateTime @default(now())
   created_at    DateTime @default(now())
   updated_at    DateTime @updatedAt
 
+  evaluations StrategyEvaluation[]
+
   @@index([status, discovered_at])
   @@index([source_type])
   @@map("strategy_candidates")
+}
+
+/// One tournament result for a strategy variant and window. Evaluations are
+/// append-only; the latest run is selected by created_at / run_id.
+model StrategyEvaluation {
+  id           String   @id @default(uuid())
+  candidate_id String
+  run_id       String
+  family       String
+  params       Json
+  window_label String
+  window_start DateTime
+  window_end   DateTime
+  metrics      Json
+  score        Float
+  passed       Boolean  @default(false)
+  created_at   DateTime @default(now())
+
+  candidate StrategyCandidate @relation(fields: [candidate_id], references: [id], onDelete: Cascade)
+
+  @@index([run_id])
+  @@index([candidate_id, created_at])
+  @@index([score])
+  @@map("strategy_evaluations")
 }
 
 
