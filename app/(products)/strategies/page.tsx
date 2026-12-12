@@ -15,6 +15,7 @@ import {
 import { toast } from "sonner"
 import { useUnifiedWallet } from "@/hooks/use-unified-wallet"
 import { createAuthenticatedFetch } from "@/lib/authenticated-fetch"
+import { ensureSiweToken } from "@/lib/auth/siwe-client"
 import type { StrategyCatalog, StrategyCandidateView, StrategyStatus } from "@/lib/strategies/types"
 import {
   GlassCard,
@@ -81,12 +82,14 @@ function sourceIcon(sourceType: StrategyCandidateView["sourceType"]) {
 }
 
 export default function StrategyLabPage() {
-  const { address, isConnected, connectWallet, isConnecting } = useUnifiedWallet()
+  const { address, isConnected, connectWallet, isConnecting, signMessage } = useUnifiedWallet()
   const [catalog, setCatalog] = useState<StrategyCatalog | null>(null)
   const [overview, setOverview] = useState<TradingOverview | null>(null)
   const [stage, setStage] = useState<"all" | StrategyStatus>("all")
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [needsAuth, setNeedsAuth] = useState(false)
+  const [authLoading, setAuthLoading] = useState(false)
   const [dialogOpen, setDialogOpen] = useState(false)
   const [submitting, setSubmitting] = useState(false)
   const [url, setUrl] = useState("")
@@ -105,8 +108,15 @@ export default function StrategyLabPage() {
         authFetch(`/api/strategies${query}`),
         authFetch(`/api/trading/overview?wallet=${address}`).catch(() => null),
       ])
+      if (catalogResponse.status === 401) {
+        setCatalog(null)
+        setNeedsAuth(true)
+        setError(null)
+        return
+      }
       const body = await catalogResponse.json().catch(() => ({}))
       if (!catalogResponse.ok) throw new Error(body?.error || `HTTP ${catalogResponse.status}`)
+      setNeedsAuth(false)
       setCatalog(body as StrategyCatalog)
       if (overviewResponse?.ok) {
         setOverview((await overviewResponse.json()) as TradingOverview)
@@ -121,6 +131,20 @@ export default function StrategyLabPage() {
   useEffect(() => {
     void load()
   }, [load])
+
+  const handleSignIn = async () => {
+    if (!address || !signMessage) return
+    setAuthLoading(true)
+    try {
+      await ensureSiweToken(address, signMessage)
+      setNeedsAuth(false)
+      await load()
+    } catch (cause) {
+      toast.error(cause instanceof Error ? cause.message : "Sign-in failed.")
+    } finally {
+      setAuthLoading(false)
+    }
+  }
 
   const submit = async () => {
     if (!address) return
@@ -172,6 +196,34 @@ export default function StrategyLabPage() {
           <GlassCardContent>
             <Button onClick={() => void connectWallet()} disabled={isConnecting}>
               {isConnecting ? "Connecting…" : "Connect Wallet"}
+            </Button>
+          </GlassCardContent>
+        </GlassCard>
+      </div>
+    )
+  }
+
+  if (needsAuth) {
+    return (
+      <div className="container mx-auto px-4 py-16">
+        <GlassCard className="mx-auto max-w-lg">
+          <GlassCardHeader>
+            <div className="flex items-center gap-3">
+              <div className="rounded-lg bg-primary/10 p-3">
+                <FlaskConical className="h-6 w-6 text-primary" />
+              </div>
+              <div>
+                <GlassCardTitle>Sign in to open Strategy Lab</GlassCardTitle>
+                <GlassCardDescription>
+                  Your wallet is connected. Signing is free, does not move funds, and only
+                  authenticates the catalog request.
+                </GlassCardDescription>
+              </div>
+            </div>
+          </GlassCardHeader>
+          <GlassCardContent>
+            <Button onClick={() => void handleSignIn()} disabled={authLoading}>
+              {authLoading ? "Waiting for signature…" : "Sign in"}
             </Button>
           </GlassCardContent>
         </GlassCard>
