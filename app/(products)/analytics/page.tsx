@@ -18,7 +18,9 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog"
-import { ArrowUpRight, TrendingUp, Users, DollarSign, X, Plus, FileText, TableIcon } from "lucide-react"
+import { ArrowUpRight, TrendingUp, Users, DollarSign, X, Plus, FileText, TableIcon, Sparkles, Wallet } from "lucide-react"
+import { Switch } from "@/components/ui/switch"
+import { AiSpendPanel } from "@/components/ai-spend-panel"
 import {
   ResponsiveContainer,
   LineChart,
@@ -86,6 +88,7 @@ export default function AnalyticsPage() {
     avgTransaction: 0,
   })
   const [loading, setLoading] = useState(true)
+  const [spendView, setSpendView] = useState<"finance" | "ai">("finance")
 
   const [dateRange, setDateRange] = useState("all")
   const [startDate, setStartDate] = useState("")
@@ -568,29 +571,62 @@ export default function AnalyticsPage() {
     <div className="container mx-auto py-8 px-4 space-y-6">
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div className="space-y-2">
-          <h1 className="text-4xl font-bold text-foreground">Financial Intelligence</h1>
-          <p className="text-muted-foreground">Advanced analytics and network topology analysis</p>
+          <h1 className="text-4xl font-bold text-foreground">
+            {spendView === "ai" ? "AI Spend Intelligence" : "Financial Intelligence"}
+          </h1>
+          <p className="text-muted-foreground">
+            {spendView === "ai"
+              ? "Token cost by model, agent, customer and workflow"
+              : "Advanced analytics and network topology analysis"}
+          </p>
         </div>
-        <div className="flex gap-2 flex-wrap">
-          <Button variant="outline" onClick={exportAnomalies} className="border-border bg-transparent text-yellow-500 hover:text-yellow-400">
-            <ArrowUpRight className="mr-2 h-4 w-4" />
-            Export Anomalies
-          </Button>
-          <Button variant="outline" onClick={exportCSV} className="border-border bg-transparent">
-            <TableIcon className="mr-2 h-4 w-4" />
-            Export CSV
-          </Button>
-          <Button
-            variant="default"
-            onClick={exportPDF}
-            className="bg-gradient-to-r from-[#002FA7] to-white text-white shadow-sm hover:opacity-90"
-          >
-            <FileText className="mr-2 h-4 w-4" />
-            Export PDF
-          </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="flex items-center gap-2 rounded-full border border-border bg-card px-3 py-1.5 text-sm">
+            <Wallet
+              className={`h-4 w-4 ${spendView === "finance" ? "text-primary" : "text-muted-foreground"}`}
+            />
+            <span className={spendView === "finance" ? "font-medium text-foreground" : "text-muted-foreground"}>
+              Finance
+            </span>
+            <Switch
+              checked={spendView === "ai"}
+              onCheckedChange={(checked) => setSpendView(checked ? "ai" : "finance")}
+              aria-label="Switch between finance and AI spend"
+            />
+            <span className={spendView === "ai" ? "font-medium text-foreground" : "text-muted-foreground"}>
+              AI
+            </span>
+            <Sparkles
+              className={`h-4 w-4 ${spendView === "ai" ? "text-primary" : "text-muted-foreground"}`}
+            />
+          </div>
+          {spendView === "finance" && (
+            <>
+              <Button variant="outline" onClick={exportAnomalies} className="border-border bg-transparent text-yellow-500 hover:text-yellow-400">
+                <ArrowUpRight className="mr-2 h-4 w-4" />
+                Export Anomalies
+              </Button>
+              <Button variant="outline" onClick={exportCSV} className="border-border bg-transparent">
+                <TableIcon className="mr-2 h-4 w-4" />
+                Export CSV
+              </Button>
+              <Button
+                variant="default"
+                onClick={exportPDF}
+                className="bg-gradient-to-r from-[#002FA7] to-white text-white shadow-sm hover:opacity-90"
+              >
+                <FileText className="mr-2 h-4 w-4" />
+                Export PDF
+              </Button>
+            </>
+          )}
         </div>
       </div>
 
+      {spendView === "ai" ? (
+        <AiSpendPanel />
+      ) : (
+        <>
 
       <div className="grid gap-6 md:grid-cols-2">
         <GlassCard className="bg-card border-border">
@@ -1124,6 +1160,8 @@ export default function AnalyticsPage() {
           </GlassCard>
         </TabsContent>
       </Tabs>
+        </>
+      )}
     </div>
   )
 }

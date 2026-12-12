@@ -12,6 +12,7 @@ the control plane for agent commerce. Start here and follow the links.
 | [PRD v2 — AI Trading](PRD_V2_AI_TRADING.md) | Product spec: positioning, cockpit design, wallet architecture, strategy & risk parameters, implementation status |
 | [PRD v3 — Agent Commerce](PRD_V3_AGENT_COMMERCE.md) | Phase 3 strategy: PayAI due diligence, Agent Commerce control plane, x402/card/wallet combination, roadmap and KPIs |
 | [Agent Commerce API](AGENT_COMMERCE.md) | Services, quotes, orders, delivery proof, payment binding, disputes, refunds, reputation |
+| [AI Spend](ai-spend.md) | Token usage ingestion, per-model/agent/customer/workflow cost, and the Finance/AI dashboard switch |
 | [Escrow Design](ESCROW_DESIGN.md) | Design-only: contract escrow, roles, interface and legal limits |
 | [Product Guide](PRODUCT_GUIDE.md) | **Full functional reference**: every surface, what it does, how to use it, and its limits |
 | [Feature Review](FEATURE_REVIEW.md) | **Custody model per feature** (non-custodial vs platform-held), verification status, and the open structural risk |

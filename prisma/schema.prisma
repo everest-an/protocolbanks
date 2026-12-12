@@ -921,6 +921,32 @@ model AgentBudget {
   @@map("agent_budgets")
 }
 
+/// Token-level AI usage reported by an enterprise gateway or agent.
+/// Only counts and cost are stored — never prompts or completions.
+model AiUsageRecord {
+  id                  String   @id @default(uuid())
+  owner_address       String
+  agent_id            String?
+  customer            String?
+  workflow            String?
+  provider            String
+  model               String
+  input_tokens        Int      @default(0)
+  cached_input_tokens Int      @default(0)
+  output_tokens       Int      @default(0)
+  cost_usd            Float    @default(0) @db.DoublePrecision
+  occurred_at         DateTime
+  idempotency_key     String?
+  metadata            Json?
+  created_at          DateTime @default(now())
+
+  @@unique([owner_address, idempotency_key])
+  @@index([owner_address, occurred_at])
+  @@index([owner_address, agent_id])
+  @@index([owner_address, customer])
+  @@map("ai_usage_records")
+}
+
 model AgentBudgetLedger {
   id                  String      @id @default(uuid())
   budget_id           String
