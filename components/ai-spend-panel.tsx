@@ -18,9 +18,11 @@ import {
   XAxis,
   YAxis,
 } from "recharts"
+import { toast } from "sonner"
 import { useUnifiedWallet } from "@/hooks/use-unified-wallet"
 import { useDemo } from "@/contexts/demo-context"
-import { authHeaders } from "@/lib/authenticated-fetch"
+import { createAuthenticatedFetch } from "@/lib/authenticated-fetch"
+import { ensureSiweToken } from "@/lib/auth/siwe-client"
 import { buildDemoAiSpendSummary } from "@/lib/ai-usage/demo"
 import type { AiSpendBreakdownRow, AiSpendSummary } from "@/lib/ai-usage/types"
 import {
@@ -130,12 +132,14 @@ const CURL_EXAMPLE = `curl -X POST https://www.protocolbanks.com/api/ai-usage \\
   }'`
 
 export function AiSpendPanel() {
-  const { address } = useUnifiedWallet()
+  const { address, signMessage } = useUnifiedWallet()
   const { isDemoMode } = useDemo()
   const [days, setDays] = useState("30")
   const [summary, setSummary] = useState<AiSpendSummary | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
+  const [needsAuth, setNeedsAuth] = useState(false)
+  const [authLoading, setAuthLoading] = useState(false)
   const [ingestOpen, setIngestOpen] = useState(false)
   const [reloadKey, setReloadKey] = useState(0)
 
@@ -159,31 +163,53 @@ export function AiSpendPanel() {
       }
     }
 
-    setLoading(true)
-    setError(null)
+    const authFetch = createAuthenticatedFetch(address, { isDemoMode })
 
-    fetch(`/api/ai-usage/summary?days=${days}`, { headers: authHeaders(address) })
-      .then(async (response) => {
+    const load = async () => {
+      setLoading(true)
+      setError(null)
+      setNeedsAuth(false)
+      try {
+        const response = await authFetch(`/api/ai-usage/summary?days=${days}`)
+        if (response.status === 401) {
+          if (!cancelled) {
+            setSummary(null)
+            setNeedsAuth(true)
+          }
+          return
+        }
         const body = await response.json().catch(() => ({}))
         if (!response.ok) throw new Error(body?.error || `HTTP ${response.status}`)
-        return body as AiSpendSummary
-      })
-      .then((body) => {
-        if (!cancelled) setSummary(body)
-      })
-      .catch((cause) => {
+        if (!cancelled) setSummary(body as AiSpendSummary)
+      } catch (cause) {
         if (!cancelled) {
           setError(cause instanceof Error ? cause.message : "Could not load AI spend.")
         }
-      })
-      .finally(() => {
+      } finally {
         if (!cancelled) setLoading(false)
-      })
+      }
+    }
+
+    void load()
 
     return () => {
       cancelled = true
     }
   }, [address, days, isDemoMode, reloadKey])
+
+  const handleSignIn = async () => {
+    if (!address || !signMessage) return
+    setAuthLoading(true)
+    try {
+      await ensureSiweToken(address, signMessage)
+      setNeedsAuth(false)
+      setReloadKey((value) => value + 1)
+    } catch (cause) {
+      toast.error(cause instanceof Error ? cause.message : "Sign-in failed.")
+    } finally {
+      setAuthLoading(false)
+    }
+  }
 
   const viewSummary = isDemoMode ? demoSummary : summary
   const showLoading = !isDemoMode && loading
@@ -196,7 +222,9 @@ export function AiSpendPanel() {
         <div className="flex flex-wrap items-center gap-2">
           <Badge variant="outline">AI token spend</Badge>
           {isDemoMode && <Badge variant="secondary">Sample data</Badge>}
-          {!isDemoMode && error && <Badge variant="destructive">Load failed</Badge>}
+          {!isDemoMode && !needsAuth && error && (
+            <Badge variant="destructive">Load failed</Badge>
+          )}
         </div>
         <div className="flex items-center gap-2">
           <Select value={days} onValueChange={setDays}>
@@ -218,7 +246,7 @@ export function AiSpendPanel() {
         </div>
       </div>
 
-      {!isDemoMode && error && (
+      {!isDemoMode && !needsAuth && error && (
         <div className="flex items-center justify-between rounded-lg border border-red-500/30 bg-red-500/10 p-3 text-sm text-red-400">
           <span>{error}</span>
           <Button variant="ghost" size="sm" onClick={() => setReloadKey((value) => value + 1)}>
@@ -227,7 +255,23 @@ export function AiSpendPanel() {
         </div>
       )}
 
-      {showLoading ? (
+      {!isDemoMode && needsAuth ? (
+        <GlassCard className="border-dashed">
+          <GlassCardContent className="flex flex-col items-center justify-center py-14 text-center">
+            <div className="mb-4 rounded-full bg-primary/10 p-4">
+              <Sparkles className="h-8 w-8 text-primary" />
+            </div>
+            <h3 className="text-lg font-semibold">Sign in to see AI spend</h3>
+            <p className="mt-2 max-w-md text-sm text-muted-foreground">
+              Your wallet is connected, but this report needs a signed session. Signing is free,
+              does not move funds, and is only used to authenticate the request.
+            </p>
+            <Button className="mt-5 gap-2" onClick={handleSignIn} disabled={authLoading}>
+              {authLoading ? "Waiting for signature…" : "Sign in"}
+            </Button>
+          </GlassCardContent>
+        </GlassCard>
+      ) : showLoading ? (
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           {Array.from({ length: 4 }).map((_, index) => (
             <GlassCard key={index}>
