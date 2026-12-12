@@ -38,13 +38,6 @@ CREATE POLICY rls_ai_usage_records ON "ai_usage_records"
   USING (lower("owner_address") = lower(current_setting('app.wallet', true)))
   WITH CHECK (lower("owner_address") = lower(current_setting('app.wallet', true)));
 
--- The scoped application role normally has platform-wide DML grants. New
--- tables are explicit here so RLS_MODE=enforce works on every environment
--- where the role exists.
-DO $$
-BEGIN
-  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'prisma_application') THEN
-    EXECUTE 'GRANT SELECT, INSERT, UPDATE, DELETE ON "ai_usage_records" TO prisma_application';
-  END IF;
-END
-$$;
+-- The platform's scoped application role receives DML through its existing
+-- default privileges. The migration user is a restricted superuser and cannot
+-- issue GRANT statements.
