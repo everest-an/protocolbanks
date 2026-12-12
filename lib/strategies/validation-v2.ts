@@ -10,7 +10,7 @@ import {
   type StrategyVariant,
 } from "./backtest"
 import { ensureCuratedCandidates } from "./curated"
-import { loadValidationMarket, type MarketSeries } from "./market-data"
+import { loadGateValidationMarket, type MarketSeries } from "./market-data"
 
 const VALIDATION_DAYS = 730
 const TRAIN_DAYS = 90
@@ -51,8 +51,9 @@ export interface FamilyValidation {
 }
 
 export interface ValidationV2Summary {
-  protocol: "v2-walkforward-4h-proxy"
-  resolution: "4h"
+  protocol: "v2-walkforward-gate-2h"
+  resolution: "2h"
+  source: "gate.io USDT perpetual"
   proxy: true
   runId: string
   generatedAt: string
@@ -132,16 +133,16 @@ async function validateFamily(
 ): Promise<FamilyValidation> {
   const end = market[0].bars[market[0].bars.length - 1].t
   const start = market[0].bars[0].t
-  // The venue only serves ~5,000 1h candles (~209 days). 4h candles cover
-  // ~833 days, so v2 is a 4h proxy: lookbacks are scaled by four to keep the
-  // same time horizon. It is not an exact 1h validation.
+  // Gate's 10,000-point history limit gives 833 days at 2h but only 416 days
+  // at 1h. This is a 2h proxy with lookbacks scaled ÷2 to preserve the time
+  // horizon; it is not an exact 1h validation.
   const adaptedVariants: StrategyVariant[] = variants.map((variant) => ({
     ...variant,
     params: {
       ...variant.params,
-      lookback: Math.max(3, Math.round(variant.params.lookback / 4)),
+      lookback: Math.max(3, Math.round(variant.params.lookback / 2)),
     },
-    label: `${variant.label} · 4h`,
+    label: `${variant.label} · 2h`,
   }))
 
   const folds: FoldRecord[] = []
@@ -211,8 +212,8 @@ async function validateFamily(
     trades >= 20 &&
     nominalP < 0.1
 
-  // A 4h proxy can never be the final "validated" status; only paper forward
-  // testing on the exact 1h runtime can upgrade it later.
+  // 2h bars on Gate's USDT perps, not Hyperliquid 1h execution. Keep it
+  // provisional; live still needs the same-venue paper forward gate.
   const validationStatus: FamilyValidation["validationStatus"] = passed
     ? "provisional"
     : "failed"
@@ -238,7 +239,7 @@ async function validateFamily(
 }
 
 export async function runValidationV2(): Promise<ValidationV2Summary> {
-  const market = await loadValidationMarket(VALIDATION_DAYS)
+  const market = await loadGateValidationMarket(VALIDATION_DAYS)
   const curated = await ensureCuratedCandidates()
   const allVariants = buildStrategyVariants()
   const runId = randomUUID()
@@ -273,8 +274,9 @@ export async function runValidationV2(): Promise<ValidationV2Summary> {
           run_id: runId,
           family,
           params: {
-            protocol: "v2-walkforward-4h-proxy",
-            resolution: "4h",
+            protocol: "v2-walkforward-gate-2h",
+            resolution: "2h",
+            source: "gate.io USDT perpetual",
           } as Prisma.InputJsonValue,
           window_label: "wf_summary",
           window_start: new Date(result.folds[0].testStart),
@@ -302,8 +304,9 @@ export async function runValidationV2(): Promise<ValidationV2Summary> {
         status: result.validationStatus === "failed" ? "discovered" : "screened",
         validation_status: result.validationStatus,
         validation_summary: {
-          protocol: "v2-walkforward-4h-proxy",
-          resolution: "4h",
+          protocol: "v2-walkforward-gate-2h",
+          resolution: "2h",
+          source: "gate.io USDT perpetual",
           proxy: true,
           runId,
           oosReturnPct: result.oosReturnPct,
@@ -321,8 +324,9 @@ export async function runValidationV2(): Promise<ValidationV2Summary> {
   }
 
   return {
-    protocol: "v2-walkforward-4h-proxy",
-    resolution: "4h",
+    protocol: "v2-walkforward-gate-2h",
+    resolution: "2h",
+    source: "gate.io USDT perpetual",
     proxy: true,
     runId,
     generatedAt: new Date().toISOString(),

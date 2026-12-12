@@ -12,14 +12,14 @@ Written before the v2 run:
 
 | Item | Value |
 |---|---|
-| Data | 730 days of BTC / ETH / SOL **4h** perpetual candles (4h proxy) |
+| Data | 730 days of BTC / ETH / SOL **2h** USDT perpetual candles from Gate.io (cross-venue proxy) |
 | Warm-up | 180 days |
 | Train window | 90 days |
 | Test window | 30 days |
 | Step | 30 days |
 | Folds | ~15 (180 → 720 days) |
 | Variants | 27 price-only variants: 18 momentum, 9 mean reversion |
-| Lookbacks | scaled from hours to 4h bars (÷4) to keep the same time horizon |
+| Lookbacks | scaled from hours to 2h bars (÷2), preserving the time horizon |
 | Excluded | funding carry (price-only v2; it needs 24 months of funding) |
 | Selection | best train score in each fold only |
 | Test | the selected variant on the next 30 days |
@@ -40,8 +40,8 @@ A family is **validated** only when all are true:
 
 If all gates pass, the candidate is **provisional** (4h proxy evidence).
 Otherwise it is **failed** and returns to `discovered` (not deployable).
-A 4h proxy can never produce `validated`; that requires exact 1h paper forward
-testing plus the remaining gates.
+A cross-venue 2h proxy can never produce `validated`; that requires same-venue
+paper forward testing plus the remaining gates.
 
 ## Status semantics
 
@@ -62,10 +62,11 @@ Paper deployment requires `provisional` or `validated`. Live is still disabled.
 
 ## Remaining limitations
 
-- 4h proxy: Hyperliquid's 1h retention is only ~209 days; v2 uses 4h candles
-  and scaled lookbacks. It is not an exact 1h validation.
+- Cross-venue proxy: Gate.io USDT perps, not Hyperliquid execution. 2h bars,
+  scaled lookbacks; venue/resolution differences remain. Gate's 10,000-point
+  history allows 833 days at 2h, but only 416 days at 1h.
 - Price-only: funding carry needs a longer funding history and is excluded.
-- One venue (Hyperliquid), three coins.
+- Three coins.
 - 15 monthly folds is still a short history; 2+ years of data is the minimum,
   not a guarantee.
 - Fixed cost/slippage, no order-book or latency model.
