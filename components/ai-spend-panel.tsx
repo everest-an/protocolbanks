@@ -63,6 +63,10 @@ function usd(value: number, digits = 2): string {
   })
 }
 
+function money(value: number): string {
+  return usd(value, value > 0 && value < 1 ? 4 : 2)
+}
+
 function compact(value: number): string {
   return new Intl.NumberFormat("en-US", {
     notation: "compact",
@@ -92,7 +96,7 @@ function BreakdownList({
               {row.label}
             </span>
             <span className="shrink-0 tabular-nums text-muted-foreground">
-              {usd(row.costUsd)} · {row.share.toFixed(1)}%
+              {money(row.costUsd)} · {row.share.toFixed(1)}%
             </span>
           </div>
           <div className="h-1.5 overflow-hidden rounded-full bg-muted">
@@ -243,7 +247,7 @@ export function AiSpendPanel() {
                   <Sparkles className="h-4 w-4 text-primary" />
                   AI spend
                 </div>
-                <p className="mt-2 text-2xl font-semibold tabular-nums">{usd(totals.costUsd)}</p>
+                <p className="mt-2 text-2xl font-semibold tabular-nums">{money(totals.costUsd)}</p>
                 <p className="mt-1 text-xs text-muted-foreground">Last {viewSummary.days} days</p>
               </GlassCardContent>
             </GlassCard>
@@ -313,7 +317,7 @@ export function AiSpendPanel() {
                     tickFormatter={(value: number) => `$${value}`}
                   />
                   <Tooltip
-                    formatter={(value: number) => [usd(Number(value)), "Spend"]}
+                    formatter={(value: number) => [money(Number(value)), "Spend"]}
                     labelFormatter={(label) => String(label)}
                     contentStyle={{
                       backgroundColor: "hsl(var(--card))",
