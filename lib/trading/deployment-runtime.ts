@@ -1,0 +1,43 @@
+import type { StrategyParams } from "@/lib/strategies/backtest"
+import {
+  RUNTIME_COINS,
+  type RuntimeFamily,
+  type RuntimeStrategy,
+} from "./strategy-runtime"
+
+export interface DeploymentRecord {
+  id: string
+  family: string
+  params: unknown
+  candidateName?: string | null
+}
+
+const FAMILIES: RuntimeFamily[] = ["momentum", "mean_reversion", "funding_carry"]
+
+function number(value: unknown, fallback: number): number {
+  return typeof value === "number" && Number.isFinite(value) ? value : fallback
+}
+
+export function toRuntimeStrategy(row: DeploymentRecord): RuntimeStrategy | null {
+  if (!FAMILIES.includes(row.family as RuntimeFamily)) return null
+  const raw = (row.params ?? {}) as Record<string, unknown>
+  const params: StrategyParams = {
+    lookback: Math.max(5, Math.min(240, Math.round(number(raw.lookback, 24)))),
+    entry: Math.max(0.000001, number(raw.entry, 0.5)),
+    exit: Math.max(0.000001, number(raw.exit, 0.2)),
+    fundingWeight:
+      typeof raw.fundingWeight === "number" ? Math.max(0, Math.min(1, raw.fundingWeight)) : undefined,
+    takeProfitPct: Math.max(0.005, Math.min(0.5, number(raw.takeProfitPct, 0.03))),
+    stopLossPct: Math.max(0.005, Math.min(0.3, number(raw.stopLossPct, 0.02))),
+  }
+
+  const paramsLabel = typeof raw.label === "string" ? raw.label : row.family
+  const name = row.candidateName || "Strategy"
+  return {
+    deploymentId: row.id,
+    family: row.family as RuntimeFamily,
+    params,
+    label: `${name} · ${paramsLabel} · paper`,
+    coins: RUNTIME_COINS,
+  }
+}

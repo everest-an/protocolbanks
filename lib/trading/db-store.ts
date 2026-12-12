@@ -160,6 +160,7 @@ export interface OpenedTradeInput {
   fees: number
   reason: string
   oid?: number | null
+  strategyDeploymentId?: string | null
 }
 
 export interface ClosedTradeInput {
@@ -171,6 +172,7 @@ export interface ClosedTradeInput {
   exitPrice: number
   pnl: number
   fees: number
+  strategyDeploymentId?: string | null
 }
 
 /** Trade history for receipts and the track record. Fire-and-forget: a write
@@ -189,6 +191,7 @@ export async function recordTradeOpened(walletAddress: string, trade: OpenedTrad
         entry_price: trade.entryPrice,
         fees: trade.fees,
         reason: trade.reason.slice(0, 300),
+        strategy_deployment_id: trade.strategyDeploymentId ?? null,
         status: "open",
       },
     })
@@ -208,7 +211,15 @@ export async function recordTradeClosed(walletAddress: string, trade: ClosedTrad
   try {
     const { prisma } = await import("@/lib/prisma")
     const open = await prisma.tradeRecord.findFirst({
-      where: { wallet_address: key, symbol: trade.symbol, side: trade.side, status: "open" },
+      where: {
+        wallet_address: key,
+        symbol: trade.symbol,
+        side: trade.side,
+        status: "open",
+        ...(trade.strategyDeploymentId
+          ? { strategy_deployment_id: trade.strategyDeploymentId }
+          : {}),
+      },
       orderBy: { opened_at: "desc" },
       select: { id: true, fees: true },
     })
@@ -238,6 +249,7 @@ export async function recordTradeClosed(walletAddress: string, trade: ClosedTrad
         exit_price: trade.exitPrice,
         pnl: trade.pnl,
         fees: trade.fees,
+        strategy_deployment_id: trade.strategyDeploymentId ?? null,
         status: "closed",
         closed_at: new Date(),
       },

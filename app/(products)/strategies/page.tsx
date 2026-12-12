@@ -20,6 +20,7 @@ import { ensureSiweToken } from "@/lib/auth/siwe-client"
 import type {
   StrategyCatalog,
   StrategyCandidateView,
+  StrategyDeploymentView,
   StrategyStatus,
   TournamentLeaderboard,
 } from "@/lib/strategies/types"
@@ -93,6 +94,8 @@ export default function StrategyLabPage() {
   const [overview, setOverview] = useState<TradingOverview | null>(null)
   const [tournament, setTournament] = useState<TournamentLeaderboard | null>(null)
   const [runningTournament, setRunningTournament] = useState(false)
+  const [deployment, setDeployment] = useState<StrategyDeploymentView | null>(null)
+  const [deployingId, setDeployingId] = useState<string | null>(null)
   const [stage, setStage] = useState<"all" | StrategyStatus>("all")
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -112,11 +115,13 @@ export default function StrategyLabPage() {
     try {
       const authFetch = createAuthenticatedFetch(address)
       const query = stage === "all" ? "" : `?status=${stage}`
-      const [catalogResponse, overviewResponse, tournamentResponse] = await Promise.all([
-        authFetch(`/api/strategies${query}`),
-        authFetch(`/api/trading/overview?wallet=${address}`).catch(() => null),
-        authFetch("/api/strategies/tournament").catch(() => null),
-      ])
+      const [catalogResponse, overviewResponse, tournamentResponse, deploymentResponse] =
+        await Promise.all([
+          authFetch(`/api/strategies${query}`),
+          authFetch(`/api/trading/overview?wallet=${address}`).catch(() => null),
+          authFetch("/api/strategies/tournament").catch(() => null),
+          authFetch("/api/strategies/deployments").catch(() => null),
+        ])
       if (catalogResponse.status === 401) {
         setCatalog(null)
         setNeedsAuth(true)
@@ -132,6 +137,12 @@ export default function StrategyLabPage() {
       }
       if (tournamentResponse?.ok) {
         setTournament((await tournamentResponse.json()) as TournamentLeaderboard)
+      }
+      if (deploymentResponse?.ok) {
+        const body = (await deploymentResponse.json()) as {
+          active: StrategyDeploymentView | null
+        }
+        setDeployment(body.active)
       }
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Could not load the strategy catalog.")
@@ -175,6 +186,48 @@ export default function StrategyLabPage() {
       toast.error(cause instanceof Error ? cause.message : "Tournament failed.")
     } finally {
       setRunningTournament(false)
+    }
+  }
+
+  const deployPaper = async (candidateId: string) => {
+    if (!address) return
+    setDeployingId(candidateId)
+    try {
+      const authFetch = createAuthenticatedFetch(address)
+      const response = await authFetch("/api/strategies/deployments", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ candidateId }),
+      })
+      const body = await response.json().catch(() => ({}))
+      if (!response.ok) throw new Error(body?.error || `HTTP ${response.status}`)
+      toast.success("Paper deployment started — the agent is now running this variant")
+      await load()
+    } catch (cause) {
+      toast.error(cause instanceof Error ? cause.message : "Could not deploy the strategy.")
+    } finally {
+      setDeployingId(null)
+    }
+  }
+
+  const stopPaper = async () => {
+    if (!address || !deployment) return
+    setDeployingId(deployment.candidateId)
+    try {
+      const authFetch = createAuthenticatedFetch(address)
+      const response = await authFetch("/api/strategies/deployments/stop", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: deployment.id }),
+      })
+      const body = await response.json().catch(() => ({}))
+      if (!response.ok) throw new Error(body?.error || `HTTP ${response.status}`)
+      toast.success("Paper deployment stopped; new entries are paused")
+      await load()
+    } catch (cause) {
+      toast.error(cause instanceof Error ? cause.message : "Could not stop the deployment.")
+    } finally {
+      setDeployingId(null)
     }
   }
 
@@ -320,6 +373,53 @@ export default function StrategyLabPage() {
           </div>
         </GlassCardContent>
       </GlassCard>
+
+      {deployment && (
+        <GlassCard className="border-violet-500/20">
+          <GlassCardContent className="pt-5">
+            <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+              <div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <Badge variant="outline" className="border-violet-500/40 text-violet-500">
+                    Paper deployment
+                  </Badge>
+                  <span className="text-sm font-semibold">{deployment.candidateName}</span>
+                  <span className="text-xs text-muted-foreground">{deployment.paramsLabel}</span>
+                </div>
+                <p className="mt-1 text-xs text-muted-foreground">
+                  Started {new Date(deployment.startedAt).toLocaleString()} · budget $
+                  {fmtUsd(deployment.budgetUsd, 0)} · {deployment.metrics.trades} trades
+                </p>
+              </div>
+              <div className="flex items-center gap-6">
+                <div>
+                  <p className="text-xs text-muted-foreground">Equity</p>
+                  <p className="font-semibold tabular-nums">${fmtUsd(deployment.metrics.equity)}</p>
+                </div>
+                <div>
+                  <p className="text-xs text-muted-foreground">Return</p>
+                  <p
+                    className={`font-semibold tabular-nums ${
+                      deployment.metrics.returnPct >= 0 ? "text-emerald-500" : "text-red-500"
+                    }`}
+                  >
+                    {deployment.metrics.returnPct >= 0 ? "+" : ""}
+                    {deployment.metrics.returnPct.toFixed(2)}%
+                  </p>
+                </div>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => void stopPaper()}
+                  disabled={deployingId === deployment.candidateId}
+                >
+                  Stop paper
+                </Button>
+              </div>
+            </div>
+          </GlassCardContent>
+        </GlassCard>
+      )}
 
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
         {[
@@ -504,12 +604,36 @@ export default function StrategyLabPage() {
                       ))}
                     </div>
                   </div>
-                  <Button variant="outline" size="sm" className="gap-1 self-start" asChild>
-                    <a href={candidate.sourceUrl} target="_blank" rel="noopener noreferrer">
-                      Open
-                      <ArrowUpRight className="h-3.5 w-3.5" />
-                    </a>
-                  </Button>
+                  <div className="flex flex-wrap gap-2 self-start">
+                    {candidate.status === "screened" && candidate.strategyType === "logic" && (
+                      <Button
+                        size="sm"
+                        className="gap-1"
+                        onClick={() => void deployPaper(candidate.id)}
+                        disabled={
+                          deployingId === candidate.id ||
+                          deployment?.candidateId === candidate.id
+                        }
+                      >
+                        {deployingId === candidate.id ? (
+                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                        ) : (
+                          <FlaskConical className="h-3.5 w-3.5" />
+                        )}
+                        {deployment?.candidateId === candidate.id
+                          ? "Deployed"
+                          : deployment
+                            ? "Replace paper"
+                            : "Deploy to paper"}
+                      </Button>
+                    )}
+                    <Button variant="outline" size="sm" className="gap-1" asChild>
+                      <a href={candidate.sourceUrl} target="_blank" rel="noopener noreferrer">
+                        Open
+                        <ArrowUpRight className="h-3.5 w-3.5" />
+                      </a>
+                    </Button>
+                  </div>
                 </div>
               </GlassCardContent>
             </GlassCard>

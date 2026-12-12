@@ -69,3 +69,26 @@ export interface TournamentLeaderboard {
   generatedAt: string | null
   rows: TournamentLeaderboardRow[]
 }
+
+export interface StrategyDeploymentMetrics {
+  trades: number
+  closedTrades: number
+  winRate: number
+  realizedPnl: number
+  equity: number
+  returnPct: number
+}
+
+export interface StrategyDeploymentView {
+  id: string
+  candidateId: string
+  candidateName: string
+  family: string
+  paramsLabel: string
+  stage: "paper" | "shadow" | "live"
+  status: "active" | "paused" | "ended"
+  budgetUsd: number
+  startedAt: string
+  endedAt: string | null
+  metrics: StrategyDeploymentMetrics
+}

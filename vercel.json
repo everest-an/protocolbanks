@@ -65,6 +65,10 @@
     {
       "path": "/api/cron/strategy-tournament",
       "schedule": "15 4 * * *"
+    },
+    {
+      "path": "/api/cron/strategy-paper",
+      "schedule": "*/15 * * * *"
     }
   ]
 }
