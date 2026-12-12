@@ -50,10 +50,14 @@ The tournament evaluates **safe parameter variants**, not downloaded code:
 - Output: return, buy-and-hold, max drawdown, Sharpe, trades, win rate, fees,
   funding, per-window returns and per-coin detail.
 
-A variant passes when it is profitable, Sharpe-positive, has at least 20 trades,
-max drawdown ≤ 20%, and the most recent 30-day window (the out-of-sample check)
-is positive. The best passing variant moves its curated candidate from
-`discovered` to `screened`. No real order is placed by the tournament.
+The first tournament is a **90-day screen**, not validation. It is kept for
+ranking/paper selection, but its winner is marked `provisional` until the
+walk-forward v2 passes. See [Strategy validation v2](strategy-validation-v2.md).
+
+A variant passes the screen when it is profitable, Sharpe-positive, has at
+least 20 trades, max drawdown ≤ 20%, and the most recent 30-day window is
+positive. The best screen variant moves its curated candidate to `screened`
+with `validation_status = provisional`. No real order is placed.
 
 Endpoints:
 

@@ -107,6 +107,30 @@ export class HyperliquidClient {
     })
   }
 
+  /** Explicit time-range candles for long walk-forward validation windows. */
+  async candlesRange(
+    coin: string,
+    interval: "1h" | "4h" | "1d",
+    startTime: number,
+    endTime: number,
+  ): Promise<Candle[]> {
+    const key = `candles-range:${coin}:${interval}:${startTime}:${endTime}`
+    return this.cached(key, 300_000, async () => {
+      const res = await postInfo<Candle[]>({
+        type: "candleSnapshot",
+        req: { coin, interval, startTime, endTime },
+      })
+      return (res ?? []).map((candle) => ({
+        t: Number(candle.t),
+        o: parseFloat(candle.o as unknown as string),
+        h: parseFloat(candle.h as unknown as string),
+        l: parseFloat(candle.l as unknown as string),
+        c: parseFloat(candle.c as unknown as string),
+        v: parseFloat(candle.v as unknown as string),
+      }))
+    })
+  }
+
   /**
    * Hourly funding history. The venue caps a response at ~500 points, so the
    * caller paginates by time window and dedupes.

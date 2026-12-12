@@ -80,6 +80,13 @@ const STATUS_STYLE: Record<string, string> = {
   archived: "border-border text-muted-foreground",
 }
 
+const VALIDATION_STYLE: Record<string, string> = {
+  validated: "border-emerald-500/40 text-emerald-500",
+  provisional: "border-amber-500/40 text-amber-500",
+  failed: "border-red-500/40 text-red-500",
+  unvalidated: "border-border text-muted-foreground",
+}
+
 const fmtUsd = (value: number, digits = 2) =>
   value.toLocaleString(undefined, { minimumFractionDigits: digits, maximumFractionDigits: digits })
 
@@ -94,6 +101,7 @@ export default function StrategyLabPage() {
   const [overview, setOverview] = useState<TradingOverview | null>(null)
   const [tournament, setTournament] = useState<TournamentLeaderboard | null>(null)
   const [runningTournament, setRunningTournament] = useState(false)
+  const [runningValidation, setRunningValidation] = useState(false)
   const [deployment, setDeployment] = useState<StrategyDeploymentView | null>(null)
   const [deployingId, setDeployingId] = useState<string | null>(null)
   const [stage, setStage] = useState<"all" | StrategyStatus>("all")
@@ -186,6 +194,32 @@ export default function StrategyLabPage() {
       toast.error(cause instanceof Error ? cause.message : "Tournament failed.")
     } finally {
       setRunningTournament(false)
+    }
+  }
+
+  const runValidation = async () => {
+    if (!address) return
+    setRunningValidation(true)
+    try {
+      const authFetch = createAuthenticatedFetch(address)
+      const response = await authFetch("/api/strategies/validation-v2", { method: "POST" })
+      const body = await response.json().catch(() => ({}))
+      if (!response.ok) throw new Error(body?.error || `HTTP ${response.status}`)
+      const families = Array.isArray(body.families) ? body.families : []
+      toast.success(
+        families.length
+          ? families
+              .map((family: { family: string; validationStatus: string }) =>
+                `${family.family}: ${family.validationStatus}`,
+              )
+              .join(" · ")
+          : "v2 validation finished",
+      )
+      await load()
+    } catch (cause) {
+      toast.error(cause instanceof Error ? cause.message : "v2 validation failed.")
+    } finally {
+      setRunningValidation(false)
     }
   }
 
@@ -394,6 +428,16 @@ export default function StrategyLabPage() {
                   <Badge variant="outline" className="border-violet-500/40 text-violet-500">
                     Paper deployment
                   </Badge>
+                  <Badge
+                    variant="outline"
+                    className={VALIDATION_STYLE[deployment.validationStatus] ?? ""}
+                  >
+                    {deployment.validationStatus === "validated"
+                      ? "v2 validated"
+                      : deployment.validationStatus === "provisional"
+                        ? "v1 provisional"
+                        : deployment.validationStatus}
+                  </Badge>
                   <span className="text-sm font-semibold">{deployment.candidateName}</span>
                   <span className="text-xs text-muted-foreground">{deployment.paramsLabel}</span>
                 </div>
@@ -463,12 +507,26 @@ export default function StrategyLabPage() {
                 90 days · BTC / ETH / SOL · fees + slippage · three market windows
               </GlassCardDescription>
             </div>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               {tournament?.generatedAt && (
                 <span className="text-xs text-muted-foreground">
                   Last run {new Date(tournament.generatedAt).toLocaleString()}
                 </span>
               )}
+              <Button
+                size="sm"
+                variant="outline"
+                className="gap-2"
+                onClick={() => void runValidation()}
+                disabled={runningValidation}
+              >
+                {runningValidation ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  <ShieldCheck className="h-4 w-4" />
+                )}
+                {runningValidation ? "Validating…" : "Run v2 validation"}
+              </Button>
               <Button
                 size="sm"
                 className="gap-2"
@@ -596,7 +654,22 @@ export default function StrategyLabPage() {
                         {candidate.status}
                       </Badge>
                       <Badge variant="secondary">{candidate.strategyType}</Badge>
+                      <Badge
+                        variant="outline"
+                        className={VALIDATION_STYLE[candidate.validationStatus] ?? ""}
+                      >
+                        {candidate.validationStatus === "validated"
+                          ? "v2 validated"
+                          : candidate.validationStatus === "provisional"
+                            ? "v1 provisional"
+                            : candidate.validationStatus}
+                      </Badge>
                     </div>
+                    {candidate.validationStatus === "provisional" && (
+                      <p className="mt-1 text-xs text-amber-500">
+                        Provisional: one 90-day screen, no walk-forward. Paper only.
+                      </p>
+                    )}
                     {candidate.summary && (
                       <p className="mt-1 line-clamp-2 text-sm text-muted-foreground">{candidate.summary}</p>
                     )}

@@ -32,6 +32,8 @@ function asView(row: {
   language: string | null
   strategy_type: string
   status: string
+  validation_status: string
+  validation_summary: unknown
   tags: string[]
   discovered_at: Date
   last_seen_at: Date
@@ -47,6 +49,11 @@ function asView(row: {
     language: row.language,
     strategyType: row.strategy_type as StrategyCandidateView["strategyType"],
     status: row.status as StrategyCandidateView["status"],
+    validationStatus: row.validation_status as StrategyCandidateView["validationStatus"],
+    validationSummary:
+      row.validation_summary && typeof row.validation_summary === "object"
+        ? (row.validation_summary as Record<string, unknown>)
+        : null,
     tags: row.tags,
     discoveredAt: row.discovered_at.toISOString(),
     lastSeenAt: row.last_seen_at.toISOString(),

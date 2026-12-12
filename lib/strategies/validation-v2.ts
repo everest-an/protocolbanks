@@ -1,0 +1,364 @@
+import { randomUUID } from "node:crypto"
+import { Prisma } from "@prisma/client"
+import { prisma } from "@/lib/prisma"
+import {
+  aggregateResults,
+  backtestBars,
+  buildStrategyVariants,
+  type AggregateMetrics,
+  type StrategyFamily,
+  type StrategyVariant,
+} from "./backtest"
+import { ensureCuratedCandidates } from "./curated"
+import { loadValidationMarket, type MarketSeries } from "./market-data"
+
+const VALIDATION_DAYS = 730
+const TRAIN_DAYS = 90
+const TEST_DAYS = 30
+const STEP_DAYS = 30
+const WARMUP_DAYS = 180
+const BOOTSTRAP_TRIALS = 2000
+
+const DAY_MS = 86_400_000
+
+export interface FoldRecord {
+  fold: number
+  trainStart: string
+  testStart: string
+  testEnd: string
+  selectedLabel: string
+  selectedParams: Record<string, unknown>
+  test: AggregateMetrics
+}
+
+export interface FamilyValidation {
+  family: StrategyFamily
+  candidateId: string
+  candidateName: string
+  variantCount: number
+  folds: FoldRecord[]
+  selectedCounts: Record<string, number>
+  oosReturnPct: number
+  oosMaxDrawdownPct: number
+  oosSharpe: number
+  positiveFolds: number
+  totalFolds: number
+  trades: number
+  nominalP: number
+  adjustedP: number
+  passed: boolean
+  validationStatus: "validated" | "provisional" | "failed"
+}
+
+export interface ValidationV2Summary {
+  protocol: "v2-walkforward-4h-proxy"
+  resolution: "4h"
+  proxy: true
+  runId: string
+  generatedAt: string
+  days: number
+  trainDays: number
+  testDays: number
+  families: FamilyValidation[]
+}
+
+function round(value: number, digits = 2): number {
+  const factor = 10 ** digits
+  return Math.round(value * factor) / factor
+}
+
+function sliceBars(series: MarketSeries[], start: number, end: number): MarketSeries[] {
+  return series.map((coin) => ({
+    coin: coin.coin,
+    bars: coin.bars.filter((bar) => bar.t >= start && bar.t < end),
+  }))
+}
+
+function trainScore(metrics: AggregateMetrics): number {
+  return metrics.sharpe * 0.8 + metrics.returnPct / 10 - metrics.maxDrawdownPct / 20
+}
+
+/** Deterministic bootstrap p-value for "mean fold return > 0". */
+export function bootstrapPValue(returns: number[], trials = BOOTSTRAP_TRIALS): number {
+  if (returns.length === 0) return 1
+  let state = 2166136261
+  const rand = () => {
+    state = (Math.imul(state, 1664525) + 1013904223) >>> 0
+    return state / 4294967296
+  }
+
+  let nonPositive = 0
+  for (let trial = 0; trial < trials; trial += 1) {
+    let sum = 0
+    for (let index = 0; index < returns.length; index += 1) {
+      sum += returns[Math.floor(rand() * returns.length)]
+    }
+    if (sum / returns.length <= 0) nonPositive += 1
+  }
+
+  // Add-one smoothing avoids claiming p=0 from a finite sample.
+  return (nonPositive + 1) / (trials + 1)
+}
+
+function foldAggregate(returns: number[]): {
+  totalReturnPct: number
+  maxDrawdownPct: number
+  sharpe: number
+} {
+  if (returns.length === 0) return { totalReturnPct: 0, maxDrawdownPct: 0, sharpe: 0 }
+  let equity = 100
+  let peak = 100
+  let worst = 0
+  for (const value of returns) {
+    equity *= 1 + value / 100
+    peak = Math.max(peak, equity)
+    worst = Math.max(worst, ((peak - equity) / peak) * 100)
+  }
+  const mean = returns.reduce((a, b) => a + b, 0) / returns.length
+  const variance = returns.reduce((a, b) => a + (b - mean) ** 2, 0) / returns.length
+  const std = Math.sqrt(variance)
+  return {
+    totalReturnPct: round(equity - 100),
+    maxDrawdownPct: round(worst),
+    sharpe: std > 0 ? round((mean / std) * Math.sqrt(12), 3) : 0,
+  }
+}
+
+async function validateFamily(
+  family: StrategyFamily,
+  variants: StrategyVariant[],
+  market: MarketSeries[],
+  candidate: { id: string; name: string },
+): Promise<FamilyValidation> {
+  const end = market[0].bars[market[0].bars.length - 1].t
+  const start = market[0].bars[0].t
+  // The venue only serves ~5,000 1h candles (~209 days). 4h candles cover
+  // ~833 days, so v2 is a 4h proxy: lookbacks are scaled by four to keep the
+  // same time horizon. It is not an exact 1h validation.
+  const adaptedVariants: StrategyVariant[] = variants.map((variant) => ({
+    ...variant,
+    params: {
+      ...variant.params,
+      lookback: Math.max(3, Math.round(variant.params.lookback / 4)),
+    },
+    label: `${variant.label} · 4h`,
+  }))
+
+  const folds: FoldRecord[] = []
+  const selectedCounts: Record<string, number> = {}
+  let foldIndex = 0
+
+  for (
+    let offset = WARMUP_DAYS * DAY_MS;
+    offset + (TRAIN_DAYS + TEST_DAYS) * DAY_MS <= VALIDATION_DAYS * DAY_MS;
+    offset += STEP_DAYS * DAY_MS
+  ) {
+    const trainStart = start + offset
+    const trainEnd = trainStart + TRAIN_DAYS * DAY_MS
+    const testEnd = Math.min(trainEnd + TEST_DAYS * DAY_MS, end)
+    if (testEnd <= trainEnd) break
+
+    const trainMarket = sliceBars(market, trainStart, trainEnd)
+    const testMarket = sliceBars(market, trainEnd, testEnd)
+    if (trainMarket.some((coin) => coin.bars.length < 500)) continue
+    if (testMarket.some((coin) => coin.bars.length < 150)) continue
+
+    let best: { variant: StrategyVariant; score: number; train: AggregateMetrics } | null = null
+    for (const variant of adaptedVariants) {
+      const train = aggregateResults(
+        trainMarket.map((coin) => backtestBars(coin.bars, family, variant.params)),
+      )
+      const score = trainScore(train)
+      if (!best || score > best.score) best = { variant, score, train }
+    }
+    if (!best) continue
+    const selected = best
+
+    const test = aggregateResults(
+      testMarket.map((coin) => backtestBars(coin.bars, family, selected.variant.params)),
+    )
+    selectedCounts[selected.variant.label] =
+      (selectedCounts[selected.variant.label] ?? 0) + 1
+    folds.push({
+      fold: foldIndex + 1,
+      trainStart: new Date(trainStart).toISOString(),
+      testStart: new Date(trainEnd).toISOString(),
+      testEnd: new Date(testEnd).toISOString(),
+      selectedLabel: selected.variant.label,
+      selectedParams: { ...selected.variant.params, label: selected.variant.label },
+      test,
+    })
+    foldIndex += 1
+  }
+
+  if (folds.length === 0) {
+    throw new Error(`${family}: no walk-forward folds produced`)
+  }
+
+  const returns = folds.map((fold) => fold.test.returnPct)
+  const aggregate = foldAggregate(returns)
+  const positiveFolds = returns.filter((value) => value > 0).length
+  const trades = folds.reduce((sum, fold) => sum + fold.test.trades, 0)
+  const nominalP = bootstrapPValue(returns)
+  const adjustedP = Math.min(1, nominalP * adaptedVariants.length)
+  const positiveRate = positiveFolds / folds.length
+
+  const passed =
+    aggregate.totalReturnPct > 0 &&
+    aggregate.sharpe > 0.5 &&
+    aggregate.maxDrawdownPct <= 15 &&
+    positiveRate >= 0.5 &&
+    trades >= 20 &&
+    nominalP < 0.1
+
+  // A 4h proxy can never be the final "validated" status; only paper forward
+  // testing on the exact 1h runtime can upgrade it later.
+  const validationStatus: FamilyValidation["validationStatus"] = passed
+    ? "provisional"
+    : "failed"
+
+  return {
+    family,
+    candidateId: candidate.id,
+    candidateName: candidate.name,
+    variantCount: adaptedVariants.length,
+    folds,
+    selectedCounts,
+    oosReturnPct: aggregate.totalReturnPct,
+    oosMaxDrawdownPct: aggregate.maxDrawdownPct,
+    oosSharpe: aggregate.sharpe,
+    positiveFolds,
+    totalFolds: folds.length,
+    trades,
+    nominalP: round(nominalP, 4),
+    adjustedP: round(adjustedP, 4),
+    passed,
+    validationStatus,
+  }
+}
+
+export async function runValidationV2(): Promise<ValidationV2Summary> {
+  const market = await loadValidationMarket(VALIDATION_DAYS)
+  const curated = await ensureCuratedCandidates()
+  const allVariants = buildStrategyVariants()
+  const runId = randomUUID()
+  const families: StrategyFamily[] = ["momentum", "mean_reversion"]
+  const results: FamilyValidation[] = []
+
+  for (const family of families) {
+    const candidate = curated.get(family)
+    if (!candidate) continue
+    const variants = allVariants.filter((variant) => variant.family === family)
+    const result = await validateFamily(family, variants, market, candidate)
+    results.push(result)
+
+    // Audit rows: one per fold plus a summary row.
+    const rows = result.folds.map((fold) => ({
+      candidate_id: candidate.id,
+      run_id: runId,
+      family,
+      params: fold.selectedParams as Prisma.InputJsonValue,
+      window_label: `wf_fold_${fold.fold}`,
+      window_start: new Date(fold.testStart),
+      window_end: new Date(fold.testEnd),
+      metrics: fold.test as unknown as Prisma.InputJsonValue,
+      score: fold.test.returnPct,
+      passed: fold.test.returnPct > 0,
+    }))
+    await prisma.strategyEvaluation.createMany({
+      data: [
+        ...rows,
+        {
+          candidate_id: candidate.id,
+          run_id: runId,
+          family,
+          params: {
+            protocol: "v2-walkforward-4h-proxy",
+            resolution: "4h",
+          } as Prisma.InputJsonValue,
+          window_label: "wf_summary",
+          window_start: new Date(result.folds[0].testStart),
+          window_end: new Date(result.folds[result.folds.length - 1].testEnd),
+          metrics: {
+            oosReturnPct: result.oosReturnPct,
+            oosMaxDrawdownPct: result.oosMaxDrawdownPct,
+            oosSharpe: result.oosSharpe,
+            positiveFolds: result.positiveFolds,
+            totalFolds: result.totalFolds,
+            trades: result.trades,
+            nominalP: result.nominalP,
+            adjustedP: result.adjustedP,
+            selectedCounts: result.selectedCounts,
+          } as unknown as Prisma.InputJsonValue,
+          score: result.oosSharpe,
+          passed: result.passed,
+        },
+      ],
+    })
+
+    await prisma.strategyCandidate.update({
+      where: { id: candidate.id },
+      data: {
+        status: result.validationStatus === "failed" ? "discovered" : "screened",
+        validation_status: result.validationStatus,
+        validation_summary: {
+          protocol: "v2-walkforward-4h-proxy",
+          resolution: "4h",
+          proxy: true,
+          runId,
+          oosReturnPct: result.oosReturnPct,
+          oosMaxDrawdownPct: result.oosMaxDrawdownPct,
+          oosSharpe: result.oosSharpe,
+          positiveFolds: result.positiveFolds,
+          totalFolds: result.totalFolds,
+          trades: result.trades,
+          nominalP: result.nominalP,
+          adjustedP: result.adjustedP,
+        } as Prisma.InputJsonValue,
+        last_evaluated_at: new Date(),
+      },
+    })
+  }
+
+  return {
+    protocol: "v2-walkforward-4h-proxy",
+    resolution: "4h",
+    proxy: true,
+    runId,
+    generatedAt: new Date().toISOString(),
+    days: VALIDATION_DAYS,
+    trainDays: TRAIN_DAYS,
+    testDays: TEST_DAYS,
+    families: results,
+  }
+}
+
+export async function getValidationV2Summary(): Promise<{
+  generatedAt: string | null
+  families: Array<{
+    candidateName: string
+    family: string
+    validationStatus: string
+    summary: Record<string, unknown> | null
+  }>
+}> {
+  const candidates = await prisma.strategyCandidate.findMany({
+    where: { source_key: { in: ["curated:momentum-funding", "curated:mean-reversion"] } },
+    select: { name: true, validation_status: true, validation_summary: true, metadata: true },
+  })
+  return {
+    generatedAt: null,
+    families: candidates.map((candidate) => ({
+      candidateName: candidate.name,
+      family:
+        candidate.metadata && typeof candidate.metadata === "object"
+          ? String((candidate.metadata as Record<string, unknown>).family ?? "")
+          : "",
+      validationStatus: candidate.validation_status,
+      summary:
+        candidate.validation_summary && typeof candidate.validation_summary === "object"
+          ? (candidate.validation_summary as Record<string, unknown>)
+          : null,
+    })),
+  }
+}
