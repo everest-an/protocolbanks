@@ -2328,6 +2328,33 @@ model TradeRecord {
   @@map("trade_records")
 }
 
+/// Public strategy catalog. Discovery only stores provenance and metadata;
+/// code is never cloned or executed from this table.
+model StrategyCandidate {
+  id            String   @id @default(uuid())
+  source_key    String   @unique // github:owner/repo, manual:<hash>, x:<id>
+  source_type   String   @default("github") // github | manual | x | curated
+  source_url    String
+  name          String
+  summary       String?
+  license       String?  @default("NOASSERTION")
+  stars         Int?
+  language      String?
+  strategy_type String   @default("code") // code | logic
+  status        String   @default("discovered") // discovered | screened | paper | shadow | live | rejected | archived
+  tags          String[] @default([])
+  submitted_by  String? // wallet that submitted it; never returned by the API
+  metadata      Json?
+  discovered_at DateTime @default(now())
+  last_seen_at  DateTime @default(now())
+  created_at    DateTime @default(now())
+  updated_at    DateTime @updatedAt
+
+  @@index([status, discovered_at])
+  @@index([source_type])
+  @@map("strategy_candidates")
+}
+
 
 /// Product analytics for the acquisition funnel: one row per event, written by
 /// lib/analytics/events.ts. The wallet is only attached when the request is
