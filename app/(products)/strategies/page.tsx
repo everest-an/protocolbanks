@@ -1,0 +1,418 @@
+"use client"
+
+import { useCallback, useEffect, useState } from "react"
+import {
+  ArrowUpRight,
+  FlaskConical,
+  Github,
+  Link2,
+  Loader2,
+  Plus,
+  Radar,
+  ShieldCheck,
+  Sparkles,
+} from "lucide-react"
+import { toast } from "sonner"
+import { useUnifiedWallet } from "@/hooks/use-unified-wallet"
+import { createAuthenticatedFetch } from "@/lib/authenticated-fetch"
+import type { StrategyCatalog, StrategyCandidateView, StrategyStatus } from "@/lib/strategies/types"
+import {
+  GlassCard,
+  GlassCardContent,
+  GlassCardDescription,
+  GlassCardHeader,
+  GlassCardTitle,
+} from "@/components/ui/glass-card"
+import { Badge } from "@/components/ui/badge"
+import { Button } from "@/components/ui/button"
+import { Input } from "@/components/ui/input"
+import { Textarea } from "@/components/ui/textarea"
+import { Skeleton } from "@/components/ui/skeleton"
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog"
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select"
+
+interface TradingOverview {
+  mode: "paper" | "live"
+  agent: { strategy: string; status: string }
+  account: {
+    allTimePnl: number
+    todayPnl: number
+    budget: number
+  }
+}
+
+const STAGES: Array<{ value: "all" | StrategyStatus; label: string }> = [
+  { value: "all", label: "All" },
+  { value: "discovered", label: "Discovered" },
+  { value: "screened", label: "Screened" },
+  { value: "paper", label: "Paper" },
+  { value: "shadow", label: "Shadow" },
+  { value: "live", label: "Live" },
+]
+
+const STATUS_STYLE: Record<string, string> = {
+  discovered: "border-border text-muted-foreground",
+  screened: "border-blue-500/40 text-blue-500",
+  paper: "border-violet-500/40 text-violet-500",
+  shadow: "border-amber-500/40 text-amber-500",
+  live: "border-emerald-500/40 text-emerald-500",
+  rejected: "border-red-500/40 text-red-500",
+  archived: "border-border text-muted-foreground",
+}
+
+const fmtUsd = (value: number, digits = 2) =>
+  value.toLocaleString(undefined, { minimumFractionDigits: digits, maximumFractionDigits: digits })
+
+function sourceIcon(sourceType: StrategyCandidateView["sourceType"]) {
+  if (sourceType === "github") return <Github className="h-3.5 w-3.5" />
+  return <Link2 className="h-3.5 w-3.5" />
+}
+
+export default function StrategyLabPage() {
+  const { address, isConnected, connectWallet, isConnecting } = useUnifiedWallet()
+  const [catalog, setCatalog] = useState<StrategyCatalog | null>(null)
+  const [overview, setOverview] = useState<TradingOverview | null>(null)
+  const [stage, setStage] = useState<"all" | StrategyStatus>("all")
+  const [loading, setLoading] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [dialogOpen, setDialogOpen] = useState(false)
+  const [submitting, setSubmitting] = useState(false)
+  const [url, setUrl] = useState("")
+  const [name, setName] = useState("")
+  const [notes, setNotes] = useState("")
+  const [strategyType, setStrategyType] = useState<"code" | "logic">("logic")
+
+  const load = useCallback(async () => {
+    if (!address) return
+    setLoading(true)
+    setError(null)
+    try {
+      const authFetch = createAuthenticatedFetch(address)
+      const query = stage === "all" ? "" : `?status=${stage}`
+      const [catalogResponse, overviewResponse] = await Promise.all([
+        authFetch(`/api/strategies${query}`),
+        authFetch(`/api/trading/overview?wallet=${address}`).catch(() => null),
+      ])
+      const body = await catalogResponse.json().catch(() => ({}))
+      if (!catalogResponse.ok) throw new Error(body?.error || `HTTP ${catalogResponse.status}`)
+      setCatalog(body as StrategyCatalog)
+      if (overviewResponse?.ok) {
+        setOverview((await overviewResponse.json()) as TradingOverview)
+      }
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not load the strategy catalog.")
+    } finally {
+      setLoading(false)
+    }
+  }, [address, stage])
+
+  useEffect(() => {
+    void load()
+  }, [load])
+
+  const submit = async () => {
+    if (!address) return
+    setSubmitting(true)
+    try {
+      const authFetch = createAuthenticatedFetch(address)
+      const response = await authFetch("/api/strategies", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          url,
+          name: name || undefined,
+          notes: notes || undefined,
+          strategyType,
+        }),
+      })
+      const body = await response.json().catch(() => ({}))
+      if (!response.ok) throw new Error(body?.error || `HTTP ${response.status}`)
+      toast.success(body.duplicate ? "Already in the catalog" : "Strategy added to the catalog")
+      setDialogOpen(false)
+      setUrl("")
+      setName("")
+      setNotes("")
+      await load()
+    } catch (cause) {
+      toast.error(cause instanceof Error ? cause.message : "Could not submit the strategy.")
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
+  if (!isConnected) {
+    return (
+      <div className="container mx-auto px-4 py-16">
+        <GlassCard className="mx-auto max-w-lg">
+          <GlassCardHeader>
+            <div className="flex items-center gap-3">
+              <div className="rounded-lg bg-primary/10 p-3">
+                <FlaskConical className="h-6 w-6 text-primary" />
+              </div>
+              <div>
+                <GlassCardTitle>Strategy Lab</GlassCardTitle>
+                <GlassCardDescription>
+                  Connect your wallet to see your current strategy and the discovery catalog.
+                </GlassCardDescription>
+              </div>
+            </div>
+          </GlassCardHeader>
+          <GlassCardContent>
+            <Button onClick={() => void connectWallet()} disabled={isConnecting}>
+              {isConnecting ? "Connecting…" : "Connect Wallet"}
+            </Button>
+          </GlassCardContent>
+        </GlassCard>
+      </div>
+    )
+  }
+
+  const counts = catalog?.counts
+  const candidates = catalog?.candidates ?? []
+  const pnl = overview?.account.allTimePnl ?? 0
+
+  return (
+    <div className="container mx-auto space-y-6 px-4 py-8">
+      <div className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
+        <div>
+          <div className="mb-2 flex items-center gap-2">
+            <h1 className="text-3xl font-bold tracking-tight">Strategy Lab</h1>
+            <Badge variant="outline">Discovery only</Badge>
+          </div>
+          <p className="max-w-2xl text-sm text-muted-foreground">
+            Find strategies across GitHub and submitted links, then screen and race them.
+            Discovery never clones code; a strategy must pass the isolated worker, tournament
+            and shadow stages before it can trade.
+          </p>
+        </div>
+        <Button className="gap-2" onClick={() => setDialogOpen(true)}>
+          <Plus className="h-4 w-4" />
+          Submit a strategy
+        </Button>
+      </div>
+
+      <GlassCard className="border-primary/20 bg-gradient-to-br from-primary/10 via-background to-background">
+        <GlassCardContent className="pt-6">
+          <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <p className="text-xs uppercase tracking-wide text-muted-foreground">Current strategy</p>
+              <p className="mt-1 text-xl font-semibold">
+                {overview?.agent.strategy ?? "Momentum + Funding Carry"}
+              </p>
+              <div className="mt-2 flex items-center gap-2">
+                <Badge variant="secondary">{overview?.mode === "live" ? "Live" : "Paper"}</Badge>
+                <span className="text-xs text-muted-foreground">
+                  Budget ${fmtUsd(overview?.account.budget ?? 500, 0)}
+                </span>
+              </div>
+            </div>
+            <div className="flex gap-8">
+              <div>
+                <p className="text-xs text-muted-foreground">All-time PnL</p>
+                <p className={`text-xl font-semibold tabular-nums ${pnl >= 0 ? "text-emerald-500" : "text-red-500"}`}>
+                  {pnl >= 0 ? "+" : "-"}${fmtUsd(Math.abs(pnl))}
+                </p>
+              </div>
+              <div>
+                <p className="text-xs text-muted-foreground">Today</p>
+                <p className={`text-xl font-semibold tabular-nums ${(overview?.account.todayPnl ?? 0) >= 0 ? "text-emerald-500" : "text-red-500"}`}>
+                  {(overview?.account.todayPnl ?? 0) >= 0 ? "+" : "-"}$
+                  {fmtUsd(Math.abs(overview?.account.todayPnl ?? 0))}
+                </p>
+              </div>
+            </div>
+          </div>
+        </GlassCardContent>
+      </GlassCard>
+
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+        {[
+          { key: "discovered", label: "Discovered", icon: Radar },
+          { key: "screened", label: "Screened", icon: ShieldCheck },
+          { key: "paper", label: "Paper", icon: FlaskConical },
+          { key: "shadow", label: "Shadow", icon: Sparkles },
+          { key: "live", label: "Live", icon: ArrowUpRight },
+        ].map(({ key, label, icon: Icon }) => (
+          <GlassCard key={key}>
+            <GlassCardContent className="pt-4">
+              <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                <Icon className="h-4 w-4 text-primary" />
+                {label}
+              </div>
+              <p className="mt-2 text-2xl font-semibold tabular-nums">
+                {counts?.[key as keyof typeof counts] ?? 0}
+              </p>
+            </GlassCardContent>
+          </GlassCard>
+        ))}
+      </div>
+
+      <div className="flex flex-wrap items-center gap-2">
+        {STAGES.map((item) => (
+          <Button
+            key={item.value}
+            size="sm"
+            variant={stage === item.value ? "default" : "outline"}
+            onClick={() => setStage(item.value)}
+          >
+            {item.label}
+          </Button>
+        ))}
+      </div>
+
+      {error && (
+        <div className="rounded-lg border border-red-500/30 bg-red-500/10 p-3 text-sm text-red-400">
+          {error}
+        </div>
+      )}
+
+      {loading && !catalog ? (
+        <div className="space-y-3">
+          {Array.from({ length: 4 }).map((_, index) => (
+            <Skeleton key={index} className="h-24 w-full" />
+          ))}
+        </div>
+      ) : candidates.length === 0 ? (
+        <GlassCard className="border-dashed">
+          <GlassCardContent className="flex flex-col items-center justify-center py-14 text-center">
+            <div className="mb-4 rounded-full bg-primary/10 p-4">
+              <Radar className="h-8 w-8 text-primary" />
+            </div>
+            <h3 className="text-lg font-semibold">No strategies in this stage yet</h3>
+            <p className="mt-2 max-w-md text-sm text-muted-foreground">
+              The discovery cron runs every six hours. You can also submit a GitHub repository,
+              an X/Twitter thread, or an article describing a strategy.
+            </p>
+            <Button className="mt-5 gap-2" onClick={() => setDialogOpen(true)}>
+              <Plus className="h-4 w-4" />
+              Submit a strategy
+            </Button>
+          </GlassCardContent>
+        </GlassCard>
+      ) : (
+        <div className="space-y-3">
+          {candidates.map((candidate) => (
+            <GlassCard key={candidate.id}>
+              <GlassCardContent className="pt-4">
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="font-semibold">{candidate.name}</span>
+                      <Badge variant="outline" className={STATUS_STYLE[candidate.status] ?? ""}>
+                        {candidate.status}
+                      </Badge>
+                      <Badge variant="secondary">{candidate.strategyType}</Badge>
+                    </div>
+                    {candidate.summary && (
+                      <p className="mt-1 line-clamp-2 text-sm text-muted-foreground">{candidate.summary}</p>
+                    )}
+                    <div className="mt-2 flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
+                      <span className="inline-flex items-center gap-1">
+                        {sourceIcon(candidate.sourceType)}
+                        {candidate.sourceType}
+                      </span>
+                      {candidate.language && <span>{candidate.language}</span>}
+                      {candidate.stars !== null && <span>★ {candidate.stars.toLocaleString()}</span>}
+                      <span>{candidate.license || "NOASSERTION"}</span>
+                      {candidate.tags.slice(0, 4).map((tag) => (
+                        <span key={tag} className="rounded-full border border-border px-1.5 py-0.5">
+                          {tag}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                  <Button variant="outline" size="sm" className="gap-1 self-start" asChild>
+                    <a href={candidate.sourceUrl} target="_blank" rel="noopener noreferrer">
+                      Open
+                      <ArrowUpRight className="h-3.5 w-3.5" />
+                    </a>
+                  </Button>
+                </div>
+              </GlassCardContent>
+            </GlassCard>
+          ))}
+        </div>
+      )}
+
+      <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
+        <DialogContent className="sm:max-w-lg">
+          <DialogHeader>
+            <DialogTitle>Submit a strategy</DialogTitle>
+            <DialogDescription>
+              GitHub repositories are read as metadata only. X/Twitter threads and articles are
+              treated as logic to reproduce, not code to execute.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4">
+            <div>
+              <label className="mb-1 block text-sm font-medium">URL</label>
+              <Input
+                value={url}
+                onChange={(event) => setUrl(event.target.value)}
+                placeholder="https://github.com/owner/repo or https://x.com/.../status/..."
+              />
+            </div>
+            <div>
+              <label className="mb-1 block text-sm font-medium">Name (optional)</label>
+              <Input
+                value={name}
+                onChange={(event) => setName(event.target.value)}
+                placeholder="Funding carry v2"
+              />
+            </div>
+            <div>
+              <label className="mb-1 block text-sm font-medium">Type</label>
+              <Select
+                value={strategyType}
+                onValueChange={(value) => setStrategyType(value as "code" | "logic")}
+              >
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="logic">Logic — reproduce the idea</SelectItem>
+                  <SelectItem value="code">Code — needs the isolated worker</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <div>
+              <label className="mb-1 block text-sm font-medium">Notes (optional)</label>
+              <Textarea
+                value={notes}
+                onChange={(event) => setNotes(event.target.value)}
+                placeholder="What is the edge? Entry/exit rules, market, timeframe, risks."
+                rows={3}
+              />
+            </div>
+            <div className="rounded-lg border border-border bg-muted/40 p-3 text-xs text-muted-foreground">
+              <ShieldCheck className="mr-1 inline h-3.5 w-3.5" />
+              No code is executed on submission. Code strategies remain quarantined until the
+              isolated worker and tournament are available.
+            </div>
+            <div className="flex justify-end gap-2">
+              <Button variant="outline" onClick={() => setDialogOpen(false)} disabled={submitting}>
+                Cancel
+              </Button>
+              <Button onClick={() => void submit()} disabled={submitting || !url.trim()}>
+                {submitting && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                Add to catalog
+              </Button>
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
+    </div>
+  )
+}

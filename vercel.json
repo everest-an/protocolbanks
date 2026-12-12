@@ -57,6 +57,10 @@
     {
       "path": "/api/cron/finance-budgets",
       "schedule": "0 */6 * * *"
+    },
+    {
+      "path": "/api/cron/strategy-discovery",
+      "schedule": "30 */6 * * *"
     }
   ]
 }

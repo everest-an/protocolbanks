@@ -15,6 +15,7 @@ import {
   SplitSquareHorizontal,
   FileText,
   Landmark,
+  FlaskConical,
 } from "lucide-react"
 
 export interface ProductItem {
@@ -32,6 +33,12 @@ export const tradingItems: ProductItem[] = [
     title: "AI Trading",
     description: "AI automated trading cockpit",
     icon: Bot,
+  },
+  {
+    href: "/strategies",
+    title: "Strategy Lab",
+    description: "Discover, screen and race strategies",
+    icon: FlaskConical,
   },
 ]
 
