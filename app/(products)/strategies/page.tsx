@@ -114,7 +114,7 @@ export default function StrategyLabPage() {
     setError(null)
     try {
       const authFetch = createAuthenticatedFetch(address)
-      const query = stage === "all" ? "" : `?status=${stage}`
+      const query = stage === "all" ? "?limit=100" : `?status=${stage}&limit=100`
       const [catalogResponse, overviewResponse, tournamentResponse, deploymentResponse] =
         await Promise.all([
           authFetch(`/api/strategies${query}`),
@@ -317,7 +317,18 @@ export default function StrategyLabPage() {
   }
 
   const counts = catalog?.counts
-  const candidates = catalog?.candidates ?? []
+  const stagePriority: Record<string, number> = {
+    screened: 0,
+    paper: 1,
+    shadow: 2,
+    live: 3,
+    discovered: 4,
+    rejected: 5,
+    archived: 6,
+  }
+  const candidates = [...(catalog?.candidates ?? [])].sort(
+    (a, b) => (stagePriority[a.status] ?? 9) - (stagePriority[b.status] ?? 9),
+  )
   const pnl = overview?.account.allTimePnl ?? 0
 
   return (
