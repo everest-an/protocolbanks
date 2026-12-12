@@ -41,11 +41,11 @@ function startOfUtcDay(date: Date): Date {
 
 function breakdown(rows: DimensionRow[], totalCost: number): AiSpendBreakdownRow[] {
   return rows.map((row) => {
-    const costUsd = Number(num(row.costUsd).toFixed(2))
+    const costUsd = num(row.costUsd)
     return {
       key: row.key ?? "unassigned",
       label: row.key ?? "Unassigned",
-      costUsd,
+      costUsd: Number(costUsd.toFixed(6)),
       requests: Math.round(num(row.requests)),
       tokens: Math.round(num(row.tokens)),
       share: totalCost > 0 ? Number(((costUsd / totalCost) * 100).toFixed(1)) : 0,
@@ -138,8 +138,9 @@ export async function buildAiSpendSummary(
     ])
 
   const rawTotals = totalsRows[0]
+  const totalCostUsd = num(rawTotals?.costUsd)
   const totals: AiSpendTotals = {
-    costUsd: Number(num(rawTotals?.costUsd).toFixed(2)),
+    costUsd: Number(totalCostUsd.toFixed(6)),
     requests: Math.round(num(rawTotals?.requests)),
     inputTokens: Math.round(num(rawTotals?.inputTokens)),
     cachedInputTokens: Math.round(num(rawTotals?.cachedInputTokens)),
@@ -162,7 +163,7 @@ export async function buildAiSpendSummary(
     const row = dailyByDate.get(key)
     daily.push({
       date: key,
-      costUsd: Number(num(row?.costUsd).toFixed(2)),
+      costUsd: Number(num(row?.costUsd).toFixed(6)),
       requests: Math.round(num(row?.requests)),
       tokens: Math.round(num(row?.tokens)),
     })
@@ -188,12 +189,12 @@ export async function buildAiSpendSummary(
     days: safeDays,
     totals,
     daily,
-    models: breakdown(modelRows, totals.costUsd),
-    agents: breakdown(agentRows, totals.costUsd).map((row) => ({
+    models: breakdown(modelRows, totalCostUsd),
+    agents: breakdown(agentRows, totalCostUsd).map((row) => ({
       ...row,
       label: agentNames.get(row.key) ?? (row.key === "unassigned" ? "Unassigned" : row.key.slice(0, 8)),
     })),
-    customers: breakdown(customerRows, totals.costUsd),
-    workflows: breakdown(workflowRows, totals.costUsd),
+    customers: breakdown(customerRows, totalCostUsd),
+    workflows: breakdown(workflowRows, totalCostUsd),
   }
 }
