@@ -1,3 +1,6 @@
+import { Prisma } from "@prisma/client"
+import { prisma } from "@/lib/prisma"
+
 /**
  * Trader Watch — public Hyperliquid address research.
  *
@@ -53,8 +56,10 @@ export const TRACKED_TRADERS: TraderSeed[] = [
 
 export type TraderStyle =
   | "inactive / withdrawn"
-  | "high-frequency / likely market maker"
-  | "multi-position / likely market maker or portfolio"
+  | "high-frequency / market-making-like"
+  | "high-frequency directional/scalp"
+  | "high-turnover multi-position book"
+  | "multi-position portfolio"
   | "directional position trader"
   | "short-horizon reversal"
   | "mixed / insufficient data"
@@ -76,11 +81,16 @@ export interface TraderProfile {
   winRate: number | null
   closedPnl: number | null
   avgFillIntervalMinutes: number | null
+  avgHoldMinutes: number | null
+  twoSidedRatio: number
+  pnlConcentration: number | null
+  topCoin: string | null
   largestPositionUsd: number | null
   style: TraderStyle
   confidence: "low" | "medium" | "high"
   observations: string[]
   hypothesis: string
+  history?: Array<{ capturedAt: string; equity: number; monthPnl: number | null }>
 }
 
 interface Fill {
@@ -149,21 +159,29 @@ function classify(
   positions: number,
   winRate: number | null,
   avgInterval: number | null,
+  avgHold: number | null,
+  twoSidedRatio: number,
+  fillsSampled: number,
 ): { style: TraderStyle; confidence: TraderProfile["confidence"] } {
   if (accountValue <= 0) return { style: "inactive / withdrawn", confidence: "high" }
-  if (fillsPerDay > 100 && uniqueCoins >= 10) {
-    return { style: "high-frequency / likely market maker", confidence: "medium" }
-  }
+
+  const capped = fillsSampled >= 1_900
+  const baseConfidence: TraderProfile["confidence"] = capped ? "low" : "medium"
+
   if (positions >= 10) {
-    return {
-      style: "multi-position / likely market maker or portfolio",
-      confidence: "medium",
-    }
+    return fillsPerDay > 50 && twoSidedRatio > 0.35
+      ? { style: "high-turnover multi-position book", confidence: baseConfidence }
+      : { style: "multi-position portfolio", confidence: baseConfidence }
+  }
+  if (fillsPerDay > 100) {
+    return twoSidedRatio > 0.5 && avgHold !== null && avgHold < 180
+      ? { style: "high-frequency / market-making-like", confidence: "low" }
+      : { style: "high-frequency directional/scalp", confidence: "low" }
   }
   if (uniqueCoins <= 3 && positions <= 3) {
-    return { style: "directional position trader", confidence: "medium" }
+    return { style: "directional position trader", confidence: baseConfidence }
   }
-  if (winRate !== null && winRate > 55 && avgInterval !== null && avgInterval < 90) {
+  if (winRate !== null && winRate > 55 && avgHold !== null && avgHold < 120) {
     return { style: "short-horizon reversal", confidence: "low" }
   }
   return { style: "mixed / insufficient data", confidence: "low" }
@@ -228,6 +246,46 @@ export async function profileTrader(address: string): Promise<TraderProfile> {
     ? round(closes.reduce((sum, fill) => sum + Number(fill.closedPnl || 0), 0))
     : null
 
+  const twoSidedRatio =
+    Math.max(openLongs, openShorts) > 0
+      ? round(Math.min(openLongs, openShorts) / Math.max(openLongs, openShorts), 2)
+      : 0
+
+  // Pair recent opens/closes per coin to approximate holding time. This is a
+  // sample, not a full position ledger.
+  const sorted = [...list].sort((a, b) => a.time - b.time)
+  const openTimes = new Map<string, number[]>()
+  const holds: number[] = []
+  for (const fill of sorted) {
+    const long = fill.dir.startsWith("Open Long") || fill.dir.startsWith("Close Long")
+    const key = `${fill.coin}:${long ? "long" : "short"}`
+    if (fill.dir.startsWith("Open")) {
+      const queue = openTimes.get(key) ?? []
+      queue.push(fill.time)
+      openTimes.set(key, queue)
+    } else if (fill.dir.startsWith("Close")) {
+      const queue = openTimes.get(key)
+      const opened = queue?.shift()
+      if (opened) holds.push(fill.time - opened)
+    }
+  }
+  const avgHoldMinutes = holds.length
+    ? round(holds.reduce((a, b) => a + b, 0) / holds.length / 60_000, 0)
+    : null
+
+  const pnlByCoin = new Map<string, number>()
+  for (const fill of closes) {
+    pnlByCoin.set(
+      fill.coin,
+      (pnlByCoin.get(fill.coin) ?? 0) + Math.abs(Number(fill.closedPnl || 0)),
+    )
+  }
+  const totalAbsPnl = [...pnlByCoin.values()].reduce((a, b) => a + b, 0)
+  const topEntry = [...pnlByCoin.entries()].sort((a, b) => b[1] - a[1])[0]
+  const pnlConcentration =
+    totalAbsPnl > 0 && topEntry ? round((topEntry[1] / totalAbsPnl) * 100, 1) : null
+  const topCoin = topEntry?.[0] ?? null
+
   const { style, confidence } = classify(
     accountValue,
     fillsPerDay,
@@ -235,6 +293,9 @@ export async function profileTrader(address: string): Promise<TraderProfile> {
     openPositions.length,
     winRate,
     avgFillIntervalMinutes,
+    avgHoldMinutes,
+    twoSidedRatio,
+    list.length,
   )
 
   const observations = [
@@ -245,21 +306,28 @@ export async function profileTrader(address: string): Promise<TraderProfile> {
     `Opens: ${openLongs} long / ${openShorts} short · closed win rate ${
       winRate === null ? "—" : `${winRate}%`
     } · realized sample PnL ${closedPnl === null ? "—" : `$${closedPnl}`}`,
-    `Average fill interval ${avgFillIntervalMinutes === null ? "—" : `${avgFillIntervalMinutes.toFixed(0)} min`} · largest position ${
+    `Average fill interval ${avgFillIntervalMinutes === null ? "—" : `${avgFillIntervalMinutes.toFixed(0)} min`} · average hold ${avgHoldMinutes === null ? "—" : `${avgHoldMinutes} min`} · largest position ${
       largestPositionUsd === null ? "—" : `$${largestPositionUsd.toLocaleString()}`
     }`,
+    `Two-sided open ratio ${(twoSidedRatio * 100).toFixed(0)}% · PnL concentration ${
+      pnlConcentration === null ? "—" : `${pnlConcentration}%`
+    }${topCoin ? ` in ${topCoin}` : ""}`,
   ]
 
   const hypothesis =
-    style === "high-frequency / likely market maker"
-      ? "Hypothesis: high fill count and broad coin coverage fit a market-making/mean-reversion book; test short-horizon (1–4h) reversal with tight inventory limits."
-      : style === "multi-position / likely market maker or portfolio"
-        ? "Hypothesis: many concurrent positions fit a relative-value/portfolio book; test cross-sectional or pairs logic rather than a single-asset signal."
-        : style === "directional position trader"
-          ? "Hypothesis: concentrated coins and few positions fit a trend/position book; test 1–7 day momentum or breakout rules."
-          : style === "short-horizon reversal"
-            ? "Hypothesis: quick closes and a high win rate fit a mean-reversion/scalp book; test z-score entries with tight stops."
-            : "Insufficient public fill evidence for a confident hypothesis; track longer and compare with price/funding regimes."
+    style === "high-frequency / market-making-like"
+      ? "Hypothesis: fast two-sided fills fit a market-making/mean-reversion book; test short-horizon (1–4h) reversal with tight inventory limits."
+      : style === "high-turnover multi-position book"
+        ? "Hypothesis: many concurrent positions and high turnover fit a relative-value/portfolio book; test cross-sectional or pairs logic, not a single-asset signal."
+        : style === "multi-position portfolio"
+          ? "Hypothesis: many positions with lower turnover fit a portfolio/allocation book; test risk-parity or funding/basis baskets."
+          : style === "high-frequency directional/scalp"
+            ? "Hypothesis: fast one-sided fills fit a short-horizon momentum/scalp book; test 1–4h breakout or momentum with tight stops."
+            : style === "directional position trader"
+              ? "Hypothesis: concentrated coins and few positions fit a trend/position book; test 1–7 day momentum or breakout rules."
+              : style === "short-horizon reversal"
+                ? "Hypothesis: quick closes and a high win rate fit a mean-reversion/scalp book; test z-score entries with tight stops."
+                : "Insufficient public fill evidence for a confident hypothesis; track longer and compare with price/funding regimes."
 
   const profile: TraderProfile = {
     address: normalized,
@@ -278,6 +346,10 @@ export async function profileTrader(address: string): Promise<TraderProfile> {
     winRate,
     closedPnl,
     avgFillIntervalMinutes: avgFillIntervalMinutes === null ? null : round(avgFillIntervalMinutes, 0),
+    avgHoldMinutes,
+    twoSidedRatio,
+    pnlConcentration,
+    topCoin,
     largestPositionUsd: largestPositionUsd === null ? null : round(largestPositionUsd),
     style,
     confidence,
@@ -303,4 +375,139 @@ export async function getTrackedTraderProfiles(addresses?: string[]): Promise<Tr
     }
   }
   return results
+}
+
+export async function ensureTrackedTraders(): Promise<void> {
+  for (const seed of TRACKED_TRADERS) {
+    const address = seed.address.toLowerCase()
+    const existing = await prisma.trackedTrader.findUnique({
+      where: { address },
+      select: { source: true },
+    })
+    if (existing?.source === "manual") continue
+    await prisma.trackedTrader.upsert({
+      where: { address },
+      create: {
+        address,
+        label: seed.label,
+        note: seed.note ?? null,
+        source: "seed",
+      },
+      update: {
+        label: seed.label,
+        note: seed.note ?? null,
+        source: "seed",
+        active: true,
+      },
+    })
+  }
+}
+
+export async function addTrackedTrader(
+  address: string,
+  label?: string,
+  note?: string,
+): Promise<TraderProfile> {
+  const normalized = normalizeTraderAddress(address)
+  if (!normalized) throw new Error("Enter a valid 0x address")
+  const profile = await profileTrader(normalized)
+  await prisma.trackedTrader.upsert({
+    where: { address: normalized.toLowerCase() },
+    create: {
+      address: normalized.toLowerCase(),
+      label: label?.trim() || profile.label,
+      note: note?.trim() || profile.note || null,
+      source: "manual",
+    },
+    update: {
+      label: label?.trim() || profile.label,
+      note: note?.trim() || profile.note || null,
+      source: "manual",
+      active: true,
+    },
+  })
+  return profile
+}
+
+export async function saveTraderSnapshot(profile: TraderProfile): Promise<void> {
+  const tracked = await prisma.trackedTrader.findUnique({
+    where: { address: profile.address.toLowerCase() },
+    select: { id: true },
+  })
+  if (!tracked) return
+
+  await prisma.traderSnapshot.create({
+    data: {
+      tracked_trader_id: tracked.id,
+      address: profile.address.toLowerCase(),
+      equity: profile.accountValue,
+      month_pnl: profile.monthPnl,
+      month_volume: profile.monthVolume,
+      positions: profile.positions,
+      fills_sampled: profile.fillsSampled,
+      sampled_days: profile.sampledDays,
+      fills_per_day: profile.fillsPerDay,
+      unique_coins: profile.uniqueCoins,
+      open_longs: profile.openLongs,
+      open_shorts: profile.openShorts,
+      win_rate: profile.winRate,
+      closed_pnl: profile.closedPnl,
+      avg_fill_interval_minutes: profile.avgFillIntervalMinutes,
+      largest_position_usd: profile.largestPositionUsd,
+      style: profile.style,
+      confidence: profile.confidence,
+      metrics: {
+        avgHoldMinutes: profile.avgHoldMinutes,
+        twoSidedRatio: profile.twoSidedRatio,
+        pnlConcentration: profile.pnlConcentration,
+        topCoin: profile.topCoin,
+        hypothesis: profile.hypothesis,
+      } as Prisma.InputJsonValue,
+    },
+  })
+}
+
+export async function getTraderHistory(
+  address: string,
+  limit = 30,
+): Promise<Array<{ capturedAt: string; equity: number; monthPnl: number | null }>> {
+  const normalized = normalizeTraderAddress(address)
+  if (!normalized) return []
+  const rows = await prisma.traderSnapshot.findMany({
+    where: { address: normalized.toLowerCase() },
+    orderBy: { captured_at: "desc" },
+    take: Math.min(90, Math.max(1, limit)),
+    select: { captured_at: true, equity: true, month_pnl: true },
+  })
+  return rows.map((row) => ({
+    capturedAt: row.captured_at.toISOString(),
+    equity: row.equity,
+    monthPnl: row.month_pnl,
+  }))
+}
+
+export async function snapshotTrackedTraders(): Promise<{
+  captured: number
+  failed: number
+}> {
+  await ensureTrackedTraders()
+  const tracked = await prisma.trackedTrader.findMany({
+    where: { active: true },
+    select: { address: true },
+    orderBy: { updated_at: "asc" },
+    take: 20,
+  })
+
+  let captured = 0
+  let failed = 0
+  for (const item of tracked) {
+    try {
+      const profile = await profileTrader(item.address)
+      await saveTraderSnapshot(profile)
+      captured += 1
+    } catch {
+      failed += 1
+    }
+  }
+  return { captured, failed }
 }

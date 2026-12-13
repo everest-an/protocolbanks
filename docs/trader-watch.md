@@ -13,11 +13,20 @@ does not place orders.
 
 It derives:
 
-- fills/day, average fill interval, sampled days;
-- unique coins, open long/short count, win rate, realized sample PnL;
-- largest position, account value, 30-day PnL/volume;
+- fills/day, average fill interval, average hold, sampled days;
+- unique coins, open long/short count, two-sided open ratio, win rate, realized sample PnL;
+- PnL concentration, top coin, largest position, account value, 30-day PnL/volume;
 - a style label with low/medium/high confidence;
-- 4 observations and one candidate hypothesis.
+- 5 observations and one candidate hypothesis.
+
+The classifier now distinguishes high-frequency market-making-like activity
+from high-frequency directional/scalp, high-turnover multi-position books,
+multi-position portfolios and directional position traders. A 2,000-fill cap
+forces low confidence.
+
+`POST /api/strategies/traders` saves a pasted address (`{ address, label?, note? }`).
+The daily `strategy-trader-watch` cron at **05:15 UTC** writes one
+`trader_snapshots` row per active address; the card shows the latest history.
 
 The Strategy Lab renders this as **Trader Watch**, with an Explorer link and a
 paste-any-address box.
@@ -46,6 +55,9 @@ strategy. Confidence is capped at medium/low for this reason.
 Other limitations:
 
 - `userFills` returns at most 2,000 fills; activity is a recent sample.
+- Holding time is approximated by pairing recent opens/closes; it is not a full
+  position ledger.
+- `trader_snapshots` has no backfill: history starts on the first 05:15 run.
 - No order-book, latency, deposits/withdrawals, or cross-venue context.
 - A vault leader may trade pooled money with different constraints.
 - Hyperliquid has no public leaderboard API; addresses must come from the app,
@@ -61,6 +73,9 @@ Other limitations:
 
 ## Code
 
-- `lib/strategies/trader-watch.ts` — fetch, cache (5 min), metrics, classifier.
-- `app/api/strategies/traders/route.ts` — authenticated read endpoint.
+- `lib/strategies/trader-watch.ts` — fetch, cache (5 min), metrics, classifier,
+  tracked addresses, snapshots and history.
+- `app/api/strategies/traders/route.ts` — authenticated read/add endpoint.
+- `app/api/cron/strategy-trader-watch/route.ts` — daily snapshot at 05:15 UTC.
 - `components/trader-watch.tsx` — Strategy Lab card.
+- `scripts/050_trader_watch.sql` — `tracked_traders`, `trader_snapshots`.
