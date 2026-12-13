@@ -243,7 +243,7 @@ export async function runValidationV2(): Promise<ValidationV2Summary> {
   const curated = await ensureCuratedCandidates()
   const allVariants = buildStrategyVariants()
   const runId = randomUUID()
-  const families: StrategyFamily[] = ["momentum", "mean_reversion"]
+  const families: StrategyFamily[] = ["momentum", "mean_reversion", "trend", "breakout"]
   const results: FamilyValidation[] = []
 
   for (const family of families) {
@@ -347,7 +347,16 @@ export async function getValidationV2Summary(): Promise<{
   }>
 }> {
   const candidates = await prisma.strategyCandidate.findMany({
-    where: { source_key: { in: ["curated:momentum-funding", "curated:mean-reversion"] } },
+    where: {
+      source_key: {
+        in: [
+          "curated:momentum-funding",
+          "curated:mean-reversion",
+          "curated:trend",
+          "curated:breakout",
+        ],
+      },
+    },
     select: { name: true, validation_status: true, validation_summary: true, metadata: true },
   })
   return {

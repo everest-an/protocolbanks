@@ -34,9 +34,9 @@ function trendWithReversals(length = 300): number[] {
 describe("strategy tournament", () => {
   test("builds the expected parameter grid", () => {
     const variants = buildStrategyVariants()
-    expect(variants.length).toBe(29)
+    expect(variants.length).toBe(41)
     expect(new Set(variants.map((variant) => variant.family))).toEqual(
-      new Set(["momentum", "mean_reversion", "funding_carry"]),
+      new Set(["momentum", "mean_reversion", "funding_carry", "trend", "breakout"]),
     )
     expect(new Set(variants.map((variant) => variant.label)).size).toBe(variants.length)
   })

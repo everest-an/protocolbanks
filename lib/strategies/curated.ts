@@ -35,6 +35,22 @@ const CURATED: CuratedSpec[] = [
     family: "funding_carry",
     tags: ["funding", "carry", "perpetuals", "hyperliquid"],
   },
+  {
+    key: "curated:trend",
+    name: "Trend Following (curated)",
+    summary:
+      "Fast/slow SMA spread with a minimum threshold, long above the spread and short below it, with fixed stop and take-profit.",
+    family: "trend",
+    tags: ["trend", "sma", "perpetuals", "hyperliquid"],
+  },
+  {
+    key: "curated:breakout",
+    name: "Breakout (curated)",
+    summary:
+      "Closing-price Donchian breakout: long above the prior channel high, short below the prior channel low; exits when price returns inside the channel.",
+    family: "breakout",
+    tags: ["breakout", "donchian", "perpetuals", "hyperliquid"],
+  },
 ]
 
 export async function ensureCuratedCandidates(): Promise<Map<StrategyFamily, { id: string; name: string }>> {
