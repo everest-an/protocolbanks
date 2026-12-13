@@ -105,9 +105,13 @@ export async function deployStrategy(
       status: true,
       strategy_type: true,
       validation_status: true,
+      runtime_supported: true,
     },
   })
   if (!candidate) throw new Error("Strategy not found")
+  if (!candidate.runtime_supported) {
+    throw new Error("This cross-sectional strategy is validation-only; the runtime is not wired yet")
+  }
   if (candidate.status !== "screened") {
     throw new Error("Only a screened strategy can be deployed to paper")
   }

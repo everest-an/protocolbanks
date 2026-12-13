@@ -694,6 +694,7 @@ export default function StrategyLabPage() {
                   <div className="flex flex-wrap gap-2 self-start">
                     {candidate.status === "screened" &&
                       candidate.strategyType === "logic" &&
+                      candidate.runtimeSupported &&
                       ["provisional", "validated"].includes(candidate.validationStatus) && (
                       <Button
                         size="sm"

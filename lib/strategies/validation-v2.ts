@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma"
 import {
   aggregateResults,
   backtestBars,
+  backtestCrossSectional,
   buildStrategyVariants,
   type AggregateMetrics,
   type StrategyFamily,
@@ -143,10 +144,14 @@ async function validateFamily(
     params: {
       ...variant.params,
       lookback: Math.max(3, Math.round(variant.params.lookback / 2)),
+      ...(variant.params.rebalanceBars
+        ? { rebalanceBars: Math.max(1, Math.round(variant.params.rebalanceBars / 2)) }
+        : {}),
     },
     label: `${variant.label} · 2h`,
   }))
 
+  const isCrossSectional = family === "cross_sectional_momentum"
   const folds: FoldRecord[] = []
   const selectedCounts: Record<string, number> = {}
   let foldIndex = 0
@@ -168,18 +173,22 @@ async function validateFamily(
 
     let best: { variant: StrategyVariant; score: number; train: AggregateMetrics } | null = null
     for (const variant of adaptedVariants) {
-      const train = aggregateResults(
-        trainMarket.map((coin) => backtestBars(coin.bars, family, variant.params)),
-      )
+      const train = isCrossSectional
+        ? backtestCrossSectional(trainMarket, variant.params)
+        : aggregateResults(
+            trainMarket.map((coin) => backtestBars(coin.bars, family, variant.params)),
+          )
       const score = trainScore(train)
       if (!best || score > best.score) best = { variant, score, train }
     }
     if (!best) continue
     const selected = best
 
-    const test = aggregateResults(
-      testMarket.map((coin) => backtestBars(coin.bars, family, selected.variant.params)),
-    )
+    const test = isCrossSectional
+      ? backtestCrossSectional(testMarket, selected.variant.params)
+      : aggregateResults(
+          testMarket.map((coin) => backtestBars(coin.bars, family, selected.variant.params)),
+        )
     selectedCounts[selected.variant.label] =
       (selectedCounts[selected.variant.label] ?? 0) + 1
     folds.push({
@@ -245,7 +254,13 @@ export async function runValidationV2(): Promise<ValidationV2Summary> {
   const curated = await ensureCuratedCandidates()
   const allVariants = buildStrategyVariants()
   const runId = randomUUID()
-  const families: StrategyFamily[] = ["momentum", "mean_reversion", "trend", "breakout"]
+  const families: StrategyFamily[] = [
+    "momentum",
+    "mean_reversion",
+    "trend",
+    "breakout",
+    "cross_sectional_momentum",
+  ]
   const results: FamilyValidation[] = []
 
   for (const family of families) {
@@ -375,6 +390,9 @@ export async function runTraderHypothesisValidation(
   const params: StrategyParams = {
     ...originalParams,
     lookback: Math.max(3, Math.round(originalParams.lookback / 2)),
+    ...(originalParams.rebalanceBars
+      ? { rebalanceBars: Math.max(1, Math.round(originalParams.rebalanceBars / 2)) }
+      : {}),
   }
   const label = `Trader hint ${address.slice(0, 6)}…${address.slice(-4)} · ${family} ${lookback}h`
 
@@ -393,9 +411,12 @@ export async function runTraderHypothesisValidation(
     if (testEnd <= testStart) break
     const testMarket = sliceBars(market, testStart, testEnd)
     if (testMarket.some((coin) => coin.bars.length < 150)) continue
-    const test = aggregateResults(
-      testMarket.map((coin) => backtestBars(coin.bars, family, params)),
-    )
+    const test =
+      family === "cross_sectional_momentum"
+        ? backtestCrossSectional(testMarket, params)
+        : aggregateResults(
+            testMarket.map((coin) => backtestBars(coin.bars, family, params)),
+          )
     folds.push({
       fold: folds.length + 1,
       trainStart: new Date(testStart - TRAIN_DAYS * DAY_MS).toISOString(),
@@ -437,6 +458,7 @@ export async function runTraderHypothesisValidation(
       summary: profile.hypothesisReason,
       license: "PUBLIC-DATA",
       strategy_type: "logic",
+      runtime_supported: family !== "cross_sectional_momentum",
       status: passed ? "screened" : "discovered",
       validation_status: validationStatus,
       validation_summary: {
@@ -459,12 +481,14 @@ export async function runTraderHypothesisValidation(
         lookback,
         resolution: "2h",
         source: "gate.io USDT perpetual",
+        runtime: family === "cross_sectional_momentum" ? "unsupported" : "supported",
       } as Prisma.InputJsonValue,
       last_evaluated_at: new Date(),
     },
     update: {
       name: label,
       summary: profile.hypothesisReason,
+      runtime_supported: family !== "cross_sectional_momentum",
       status: passed ? "screened" : "discovered",
       validation_status: validationStatus,
       validation_summary: {
@@ -562,6 +586,7 @@ export async function getValidationV2Summary(): Promise<{
           "curated:mean-reversion",
           "curated:trend",
           "curated:breakout",
+          "curated:cross-sectional",
         ],
       },
     },

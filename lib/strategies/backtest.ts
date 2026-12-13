@@ -1,5 +1,5 @@
 import { momentumZ } from "@/lib/trading/strategies"
-import type { MarketBar } from "./market-data"
+import type { MarketBar, MarketSeries } from "./market-data"
 
 export type StrategyFamily =
   | "momentum"
@@ -7,6 +7,7 @@ export type StrategyFamily =
   | "funding_carry"
   | "trend"
   | "breakout"
+  | "cross_sectional_momentum"
 
 export interface StrategyParams {
   lookback: number
@@ -15,6 +16,8 @@ export interface StrategyParams {
   fundingWeight?: number
   takeProfitPct: number
   stopLossPct: number
+  rebalanceBars?: number
+  topN?: number
 }
 
 export interface StrategyVariant {
@@ -106,6 +109,24 @@ export function buildStrategyVariants(): StrategyVariant[] {
       params: { lookback, entry: 0, exit: 0, takeProfitPct, stopLossPct },
       label: `Breakout ${lookback}`,
     })
+  }
+
+  for (const lookback of [24, 48, 96]) {
+    for (const rebalanceBars of [12, 24]) {
+      variants.push({
+        family: "cross_sectional_momentum",
+        params: {
+          lookback,
+          rebalanceBars,
+          topN: 1,
+          entry: 0,
+          exit: 0,
+          takeProfitPct,
+          stopLossPct,
+        },
+        label: `Cross-sectional momentum ${lookback} · rebalance ${rebalanceBars}`,
+      })
+    }
   }
 
   return variants
@@ -348,6 +369,161 @@ export function backtestBars(
     feesUsd: round(feesUsd),
     fundingUsd: round(fundingUsd),
     equity: equityCurve,
+  }
+}
+
+interface CrossPosition {
+  coin: string
+  side: 1 | -1
+  notional: number
+  entry: number
+  last: number
+}
+
+/**
+ * Long the top-N cross-sectional momentum coins, short the bottom-N, equal
+ * notional per leg, rebalanced every N bars. Used by the validation-only
+ * cross-sectional family; the single-asset runtime does not support it yet.
+ */
+export function backtestCrossSectional(
+  series: MarketSeries[],
+  params: StrategyParams,
+): AggregateMetrics {
+  const lookback = Math.max(2, Math.round(params.lookback))
+  const rebalanceBars = Math.max(1, Math.round(params.rebalanceBars ?? 12))
+  const topN = Math.max(1, Math.round(params.topN ?? 1))
+
+  const timeMaps = series.map((coin) => new Map(coin.bars.map((bar) => [bar.t, bar])))
+  const times = series[0].bars
+    .map((bar) => bar.t)
+    .filter((time) => timeMaps.every((map) => map.has(time)))
+    .sort((a, b) => a - b)
+  if (times.length < lookback + 2) {
+    return {
+      returnPct: 0,
+      buyHoldPct: 0,
+      maxDrawdownPct: 0,
+      sharpe: 0,
+      trades: 0,
+      winRate: 0,
+      feesUsd: 0,
+      fundingUsd: 0,
+      coins: series.length,
+    }
+  }
+
+  const closesByCoin = timeMaps.map((map) => times.map((time) => map.get(time)!.c))
+  let equity = INITIAL_EQUITY
+  let peak = equity
+  let worstDrawdown = 0
+  let feesUsd = 0
+  const equityCurve: number[] = [equity]
+  const tradeReturns: number[] = []
+  let positions: CrossPosition[] = []
+
+  for (let index = 0; index < times.length; index += 1) {
+    if (index < lookback) {
+      equityCurve.push(equity)
+      continue
+    }
+
+    // Mark existing positions to this bar.
+    for (const position of positions) {
+      const coinIndex = series.findIndex((coin) => coin.coin === position.coin)
+      const price = closesByCoin[coinIndex][index]
+      equity += position.side * position.notional * (price / position.last - 1)
+      position.last = price
+    }
+
+    const shouldRebalance =
+      positions.length === 0 || (index - lookback) % rebalanceBars === 0
+    if (shouldRebalance) {
+      // Close all legs at the current close; entry fees were already charged.
+      for (const position of positions) {
+        const coinIndex = series.findIndex((coin) => coin.coin === position.coin)
+        const price = closesByCoin[coinIndex][index]
+        const legPnl = position.side * position.notional * (price / position.entry - 1)
+        const exitFee = position.notional * (FEE_RATE + SLIPPAGE_RATE)
+        feesUsd += exitFee
+        equity -= exitFee
+        tradeReturns.push(legPnl - exitFee)
+      }
+      positions = []
+
+      const momentum = series
+        .map((coin, coinIndex) => ({
+          coin: coin.coin,
+          value:
+            closesByCoin[coinIndex][index] / closesByCoin[coinIndex][index - lookback] - 1,
+        }))
+        .sort((a, b) => b.value - a.value)
+
+      const legs = Math.min(topN, Math.floor(momentum.length / 2))
+      if (legs > 0) {
+        const notional = equity / (legs * 2)
+        for (let leg = 0; leg < legs; leg += 1) {
+          const long = momentum[leg]
+          const short = momentum[momentum.length - 1 - leg]
+          for (const [coin, side] of [
+            [long.coin, 1] as const,
+            [short.coin, -1] as const,
+          ]) {
+            const coinIndex = series.findIndex((item) => item.coin === coin)
+            const price = closesByCoin[coinIndex][index]
+            const entry = side === 1 ? price * (1 + SLIPPAGE_RATE) : price * (1 - SLIPPAGE_RATE)
+            const fee = notional * (FEE_RATE + SLIPPAGE_RATE)
+            feesUsd += fee
+            equity -= fee
+            positions.push({
+              coin,
+              side,
+              notional,
+              entry,
+              last: price,
+            })
+          }
+        }
+      }
+    }
+
+    peak = Math.max(peak, equity)
+    worstDrawdown = Math.max(worstDrawdown, ((peak - equity) / peak) * 100)
+    equityCurve.push(equity)
+  }
+
+  // Close remaining legs at the last close for the trade sample.
+  for (const position of positions) {
+    const coinIndex = series.findIndex((coin) => coin.coin === position.coin)
+    const price = closesByCoin[coinIndex][closesByCoin[coinIndex].length - 1]
+    tradeReturns.push(position.side * position.notional * (price / position.entry - 1))
+  }
+
+  const returns: number[] = []
+  for (let index = 1; index < equityCurve.length; index += 1) {
+    if (equityCurve[index - 1] > 0) returns.push(equityCurve[index] / equityCurve[index - 1] - 1)
+  }
+  const mean = returns.length ? returns.reduce((a, b) => a + b, 0) / returns.length : 0
+  const variance = returns.length
+    ? returns.reduce((a, b) => a + (b - mean) ** 2, 0) / returns.length
+    : 0
+  const std = Math.sqrt(variance)
+  const wins = tradeReturns.filter((pnl) => pnl > 0).length
+  const buyHold =
+    series.reduce((sum, coin) => {
+      const bars = coin.bars.filter((bar) => bar.t >= times[0] && bar.t <= times[times.length - 1])
+      return sum + (bars[bars.length - 1].c / bars[0].c - 1) * 100
+    }, 0) / series.length
+
+  return {
+    returnPct: round((equity / INITIAL_EQUITY - 1) * 100),
+    buyHoldPct: round(buyHold),
+    maxDrawdownPct: round(worstDrawdown),
+    sharpe: std > 0 ? round((mean / std) * Math.sqrt(12 * 365), 3) : 0,
+    trades: tradeReturns.length,
+    winRate: tradeReturns.length ? round((wins / tradeReturns.length) * 100, 1) : 0,
+    feesUsd: round(feesUsd),
+    fundingUsd: 0,
+    coins: series.length,
   }
 }
 

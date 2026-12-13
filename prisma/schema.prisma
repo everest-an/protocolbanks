@@ -2346,6 +2346,7 @@ model StrategyCandidate {
   status        String   @default("discovered") // discovered | screened | paper | shadow | live | rejected | archived
   validation_status  String @default("unvalidated") // unvalidated | provisional | validated | failed
   validation_summary Json?
+  runtime_supported  Boolean @default(true) // false = validation-only, cannot be paper-deployed yet
   tags          String[] @default([])
   submitted_by  String? // wallet that submitted it; never returned by the API
   metadata      Json?

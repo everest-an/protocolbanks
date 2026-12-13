@@ -22,6 +22,7 @@ export interface StrategyCandidateView {
   status: StrategyStatus
   validationStatus: "unvalidated" | "provisional" | "validated" | "failed"
   validationSummary: Record<string, unknown> | null
+  runtimeSupported: boolean
   tags: string[]
   discoveredAt: string
   lastSeenAt: string

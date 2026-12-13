@@ -41,7 +41,8 @@ The tournament evaluates **safe parameter variants**, not downloaded code:
 
 - Families: momentum (± funding tilt), mean reversion, funding carry, trend
   (fast/slow SMA), breakout (closing-price Donchian).
-- 41 variants over BTC, ETH and SOL 1h perpetual candles.
+- 47 variants over BTC, ETH and SOL 1h perpetual candles, including a
+  validation-only cross-sectional momentum family.
 - 90 days of data, split into three 30-day windows; each variant is scored on
   the full period and on every window.
 - Fees: 0.045% per side; slippage: 0.05% per side; funding charged hourly on

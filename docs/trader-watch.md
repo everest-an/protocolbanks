@@ -38,7 +38,7 @@ derived from average hold time:
 | market-making-like / short-horizon reversal | mean reversion |
 | high-frequency directional/scalp | momentum |
 | directional position trader | breakout |
-| multi-position / high-turnover multi-position | not supported (cross-sectional) |
+| multi-position / high-turnover multi-position | cross-sectional momentum (validation-only; runtime not wired) |
 | inactive / mixed | not supported |
 
 `POST /api/strategies/traders/hypothesis` builds that variant, runs the 2-year
