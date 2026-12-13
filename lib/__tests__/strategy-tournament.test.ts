@@ -1,11 +1,12 @@
 import {
   aggregateResults,
   backtestBars,
+  backtestCrossSectional,
   buildStrategyVariants,
   scoreAggregate,
   type BacktestResult,
 } from "../strategies/backtest"
-import type { MarketBar } from "../strategies/market-data"
+import type { MarketBar, MarketSeries } from "../strategies/market-data"
 
 function bars(closes: number[], funding = 0): MarketBar[] {
   return closes.map((close, index) => ({
@@ -34,9 +35,16 @@ function trendWithReversals(length = 300): number[] {
 describe("strategy tournament", () => {
   test("builds the expected parameter grid", () => {
     const variants = buildStrategyVariants()
-    expect(variants.length).toBe(41)
+    expect(variants.length).toBe(47)
     expect(new Set(variants.map((variant) => variant.family))).toEqual(
-      new Set(["momentum", "mean_reversion", "funding_carry", "trend", "breakout"]),
+      new Set([
+        "momentum",
+        "mean_reversion",
+        "funding_carry",
+        "trend",
+        "breakout",
+        "cross_sectional_momentum",
+      ]),
     )
     expect(new Set(variants.map((variant) => variant.label)).size).toBe(variants.length)
   })
@@ -77,6 +85,32 @@ describe("strategy tournament", () => {
     })
     expect(result.trades).toBeGreaterThan(0)
     expect(Number.isFinite(result.fundingUsd)).toBe(true)
+  })
+
+  test("cross-sectional momentum trades a three-coin panel", () => {
+    const panel: MarketSeries[] = [
+      { coin: "BTC", bars: bars(trendWithReversals()) },
+      {
+        coin: "ETH",
+        bars: bars(Array.from({ length: 300 }, (_, index) => 100 * 1.004 ** index)),
+      },
+      {
+        coin: "SOL",
+        bars: bars(Array.from({ length: 300 }, (_, index) => 100 * 1.002 ** index)),
+      },
+    ]
+    const result = backtestCrossSectional(panel, {
+      lookback: 12,
+      rebalanceBars: 6,
+      topN: 1,
+      entry: 0,
+      exit: 0,
+      takeProfitPct: 0.03,
+      stopLossPct: 0.02,
+    })
+    expect(result.coins).toBe(3)
+    expect(result.trades).toBeGreaterThan(0)
+    expect(Number.isFinite(result.returnPct)).toBe(true)
   })
 
   test("aggregate and gate reject weak results", () => {

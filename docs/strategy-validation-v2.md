@@ -18,14 +18,14 @@ Written before the v2 run:
 | Test window | 30 days |
 | Step | 30 days |
 | Folds | ~15 (180 → 720 days) |
-| Variants | 39 price-only variants: 18 momentum, 9 mean reversion, 9 trend, 3 breakout |
+| Variants | 45 price-only variants: 18 momentum, 9 mean reversion, 9 trend, 3 breakout, 6 cross-sectional |
 | Lookbacks | scaled from hours to 2h bars (÷2), preserving the time horizon |
 | Excluded | funding carry (price-only v2; it needs 24 months of funding) |
 | Selection | best train score in each fold only |
 | Test | the selected variant on the next 30 days |
 | Costs | 0.045% fee + 0.05% slippage per side |
 | Aggregate | compounded fold returns, max drawdown, fold Sharpe (annualized ×√12) |
-| Multiple testing | deterministic bootstrap p-value × 39 variants (Bonferroni) |
+| Multiple testing | deterministic bootstrap p-value × 45 variants (Bonferroni) |
 
 ## Gates
 

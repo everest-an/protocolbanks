@@ -229,13 +229,21 @@ export function buildTraderHypothesis(profile: {
   }
 
   if (profile.style.includes("multi-position")) {
+    const lookback = nearest(holdHours ?? 48, [24, 48, 96])
     return {
-      supported: false,
-      family: null,
-      lookback: null,
-      params: null,
+      supported: true,
+      family: "cross_sectional_momentum",
+      lookback,
+      params: {
+        lookback,
+        rebalanceBars: 12,
+        topN: 1,
+        entry: 0,
+        exit: 0,
+        ...common,
+      },
       reason:
-        "Multi-position book needs cross-sectional/relative-value logic; the current DSL is single-asset.",
+        "Multi-position book maps to a cross-sectional momentum hypothesis; validation-only until the runtime supports portfolio allocation.",
     }
   }
 

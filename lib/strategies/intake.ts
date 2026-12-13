@@ -34,6 +34,7 @@ function asView(row: {
   status: string
   validation_status: string
   validation_summary: unknown
+  runtime_supported: boolean
   tags: string[]
   discovered_at: Date
   last_seen_at: Date
@@ -54,6 +55,7 @@ function asView(row: {
       row.validation_summary && typeof row.validation_summary === "object"
         ? (row.validation_summary as Record<string, unknown>)
         : null,
+    runtimeSupported: row.runtime_supported,
     tags: row.tags,
     discoveredAt: row.discovered_at.toISOString(),
     lastSeenAt: row.last_seen_at.toISOString(),
