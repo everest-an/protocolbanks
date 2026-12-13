@@ -43,6 +43,25 @@ Otherwise it is **failed** and returns to `discovered` (not deployable).
 A cross-venue 2h proxy can never produce `validated`; that requires same-venue
 paper forward testing plus the remaining gates.
 
+## Exact 1h check (400 days)
+
+Gate's 10,000-point limit allows ~416 days at 1h. A second validation runs the
+deployed 1h horizon exactly (no lookback scaling):
+
+| Item | Value |
+|---|---|
+| Data | 400 days, Gate USDT-perp 1h |
+| Warm-up | 60 days |
+| Train / test / step | 60 / 30 / 30 days |
+| Folds | ~9 |
+| Variants | 45 price-only |
+| Gate | same as v2, adjusted p × 45 |
+| Status | at most provisional; never upgrades a 2h failure |
+
+The result is stored under `validation_summary.exact1h`; the UI shows a
+`1h failed/provisional` badge. `POST /api/strategies/validation-1h` runs it;
+`GET /api/cron/strategy-validation-1h` runs daily at 04:50 UTC.
+
 ## Status semantics
 
 | Status | Meaning | Allowed |

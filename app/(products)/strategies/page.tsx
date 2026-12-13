@@ -103,6 +103,7 @@ export default function StrategyLabPage() {
   const [tournament, setTournament] = useState<TournamentLeaderboard | null>(null)
   const [runningTournament, setRunningTournament] = useState(false)
   const [runningValidation, setRunningValidation] = useState(false)
+  const [runningValidation1h, setRunningValidation1h] = useState(false)
   const [deployment, setDeployment] = useState<StrategyDeploymentView | null>(null)
   const [deployingId, setDeployingId] = useState<string | null>(null)
   const [stage, setStage] = useState<"all" | StrategyStatus>("all")
@@ -221,6 +222,32 @@ export default function StrategyLabPage() {
       toast.error(cause instanceof Error ? cause.message : "v2 validation failed.")
     } finally {
       setRunningValidation(false)
+    }
+  }
+
+  const runValidation1h = async () => {
+    if (!address) return
+    setRunningValidation1h(true)
+    try {
+      const authFetch = createAuthenticatedFetch(address)
+      const response = await authFetch("/api/strategies/validation-1h", { method: "POST" })
+      const body = await response.json().catch(() => ({}))
+      if (!response.ok) throw new Error(body?.error || `HTTP ${response.status}`)
+      const families = Array.isArray(body.families) ? body.families : []
+      toast.success(
+        families.length
+          ? families
+              .map((family: { family: string; validationStatus: string }) =>
+                `${family.family}: ${family.validationStatus}`,
+              )
+              .join(" · ")
+          : "1h validation finished",
+      )
+      await load()
+    } catch (cause) {
+      toast.error(cause instanceof Error ? cause.message : "1h validation failed.")
+    } finally {
+      setRunningValidation1h(false)
     }
   }
 
@@ -530,6 +557,20 @@ export default function StrategyLabPage() {
               </Button>
               <Button
                 size="sm"
+                variant="outline"
+                className="gap-2"
+                onClick={() => void runValidation1h()}
+                disabled={runningValidation1h}
+              >
+                {runningValidation1h ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  <Radar className="h-4 w-4" />
+                )}
+                {runningValidation1h ? "Checking…" : "1h check"}
+              </Button>
+              <Button
+                size="sm"
                 className="gap-2"
                 onClick={() => void runTournament()}
                 disabled={runningTournament}
@@ -667,6 +708,19 @@ export default function StrategyLabPage() {
                             ? "v1 provisional"
                             : candidate.validationStatus}
                       </Badge>
+                      {(() => {
+                        const exact = candidate.validationSummary?.exact1h as
+                          | { validationStatus?: string }
+                          | undefined
+                        return exact?.validationStatus ? (
+                          <Badge
+                            variant="outline"
+                            className={VALIDATION_STYLE[exact.validationStatus] ?? ""}
+                          >
+                            1h {exact.validationStatus}
+                          </Badge>
+                        ) : null
+                      })()}
                     </div>
                     {candidate.validationStatus === "provisional" && (
                       <p className="mt-1 text-xs text-amber-500">
