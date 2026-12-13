@@ -1,7 +1,16 @@
-import type { StrategyParams } from "@/lib/strategies/backtest"
+import {
+  priorChannel,
+  trendSpread,
+  type StrategyParams,
+} from "@/lib/strategies/backtest"
 import { clamp, fundingScore, momentumZ, type Signal } from "./strategies"
 
-export type RuntimeFamily = "momentum" | "mean_reversion" | "funding_carry"
+export type RuntimeFamily =
+  | "momentum"
+  | "mean_reversion"
+  | "funding_carry"
+  | "trend"
+  | "breakout"
 
 export interface RuntimeStrategy {
   deploymentId: string | null
@@ -27,6 +36,53 @@ export function evaluateRuntimeSignal(
   const { family, params } = strategy
   const z = momentumZ(closes, params.lookback)
   const markPx = closes[closes.length - 1] ?? 0
+  const last = closes.length - 1
+
+  if (family === "trend") {
+    const spread = trendSpread(closes, last, params.lookback)
+    if (spread === null || Math.abs(spread) < params.entry) return null
+    return {
+      coin,
+      side: spread >= 0 ? "long" : "short",
+      score: clamp(Math.abs(spread) / Math.max(params.entry, 1e-9), 0, 1),
+      momentumZ: z,
+      funding,
+      volumeUsd: 0,
+      markPx,
+      reason: `trend spread ${(spread * 100).toFixed(2)}% (entry ${(params.entry * 100).toFixed(2)}%)`,
+    }
+  }
+
+  if (family === "breakout") {
+    const channel = priorChannel(closes, last, params.lookback)
+    if (!channel) return null
+    const close = closes[last]
+    if (close > channel.high) {
+      return {
+        coin,
+        side: "long",
+        score: 1,
+        momentumZ: z,
+        funding,
+        volumeUsd: 0,
+        markPx,
+        reason: `breakout above ${channel.high.toFixed(2)}`,
+      }
+    }
+    if (close < channel.low) {
+      return {
+        coin,
+        side: "short",
+        score: 1,
+        momentumZ: z,
+        funding,
+        volumeUsd: 0,
+        markPx,
+        reason: `breakout below ${channel.low.toFixed(2)}`,
+      }
+    }
+    return null
+  }
 
   if (family === "momentum") {
     const fw = params.fundingWeight ?? 0
@@ -79,6 +135,16 @@ export function shouldExitRuntime(
 ): boolean {
   const { family, params } = strategy
   if (family === "funding_carry") return Math.abs(funding) < params.exit
+  if (family === "trend") {
+    const spread = trendSpread(closes, closes.length - 1, params.lookback)
+    return spread === null || Math.abs(spread) < params.exit
+  }
+  if (family === "breakout") {
+    const channel = priorChannel(closes, closes.length - 1, params.lookback)
+    if (!channel) return false
+    const close = closes[closes.length - 1]
+    return close >= channel.low && close <= channel.high
+  }
   const z = momentumZ(closes, params.lookback)
   if (family === "momentum") {
     const fw = params.fundingWeight ?? 0

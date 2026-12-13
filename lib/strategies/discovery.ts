@@ -15,6 +15,10 @@ const SEARCH_QUERIES = [
   "quantitative trading strategy python",
   "algorithmic trading backtest perpetuals",
   "market making bot crypto",
+  "trend following trading strategy",
+  "donchian breakout strategy",
+  "pairs trading statistical arbitrage",
+  "volatility targeting portfolio",
 ]
 
 interface GitHubLicense {

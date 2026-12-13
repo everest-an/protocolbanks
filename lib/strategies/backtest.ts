@@ -1,7 +1,12 @@
 import { momentumZ } from "@/lib/trading/strategies"
 import type { MarketBar } from "./market-data"
 
-export type StrategyFamily = "momentum" | "mean_reversion" | "funding_carry"
+export type StrategyFamily =
+  | "momentum"
+  | "mean_reversion"
+  | "funding_carry"
+  | "trend"
+  | "breakout"
 
 export interface StrategyParams {
   lookback: number
@@ -85,7 +90,56 @@ export function buildStrategyVariants(): StrategyVariant[] {
     })
   }
 
+  for (const lookback of [24, 48, 96]) {
+    for (const entry of [0.002, 0.005, 0.01]) {
+      variants.push({
+        family: "trend",
+        params: { lookback, entry, exit: 0.001, takeProfitPct, stopLossPct },
+        label: `Trend ${lookback} · spread ${(entry * 100).toFixed(1)}%`,
+      })
+    }
+  }
+
+  for (const lookback of [24, 48, 96]) {
+    variants.push({
+      family: "breakout",
+      params: { lookback, entry: 0, exit: 0, takeProfitPct, stopLossPct },
+      label: `Breakout ${lookback}`,
+    })
+  }
+
   return variants
+}
+
+export function simpleAverage(closes: number[], end: number, lookback: number): number | null {
+  if (lookback <= 0 || end - lookback < 0) return null
+  let sum = 0
+  for (let index = end - lookback; index < end; index += 1) sum += closes[index]
+  return sum / lookback
+}
+
+/** Fast/slow SMA spread, relative to the slow average. */
+export function trendSpread(closes: number[], index: number, slow: number): number | null {
+  const fast = Math.max(3, Math.round(slow / 4))
+  const fastAvg = simpleAverage(closes, index + 1, fast)
+  const slowAvg = simpleAverage(closes, index + 1, slow)
+  if (fastAvg === null || slowAvg === null || slowAvg <= 0) return null
+  return fastAvg / slowAvg - 1
+}
+
+export function priorChannel(
+  closes: number[],
+  index: number,
+  lookback: number,
+): { high: number; low: number } | null {
+  if (index < lookback) return null
+  let high = -Infinity
+  let low = Infinity
+  for (let cursor = index - lookback; cursor < index; cursor += 1) {
+    high = Math.max(high, closes[cursor])
+    low = Math.min(low, closes[cursor])
+  }
+  return Number.isFinite(high) && Number.isFinite(low) ? { high, low } : null
 }
 
 function signalFor(
@@ -95,6 +149,23 @@ function signalFor(
   index: number,
   bar: MarketBar,
 ): number {
+  if (family === "trend") {
+    const spread = trendSpread(closes, index, params.lookback)
+    if (spread === null) return 0
+    if (spread >= params.entry) return 1
+    if (spread <= -params.entry) return -1
+    return 0
+  }
+
+  if (family === "breakout") {
+    const channel = priorChannel(closes, index, params.lookback)
+    if (!channel) return 0
+    const close = closes[index]
+    if (close > channel.high) return 1
+    if (close < channel.low) return -1
+    return 0
+  }
+
   const z = momentumZ(closes.slice(0, index + 1), params.lookback)
   if (family === "momentum") {
     const fw = params.fundingWeight ?? 0
@@ -121,6 +192,16 @@ function exitSignal(
   bar: MarketBar,
 ): boolean {
   if (family === "funding_carry") return Math.abs(bar.funding) < params.exit
+  if (family === "trend") {
+    const spread = trendSpread(closes, index, params.lookback)
+    return spread === null || Math.abs(spread) < params.exit
+  }
+  if (family === "breakout") {
+    const channel = priorChannel(closes, index, params.lookback)
+    if (!channel) return false
+    const close = closes[index]
+    return close >= channel.low && close <= channel.high
+  }
   const z = momentumZ(closes.slice(0, index + 1), params.lookback)
   if (family === "momentum") {
     const fw = params.fundingWeight ?? 0

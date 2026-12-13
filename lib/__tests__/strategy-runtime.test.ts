@@ -73,6 +73,27 @@ describe("strategy runtime", () => {
     expect(evaluateRuntimeSignal("BTC", uptrend(), 0, carry)).toBeNull()
   })
 
+  test("trend follows a fast/slow SMA spread", () => {
+    const trend: RuntimeStrategy = {
+      ...base,
+      family: "trend",
+      params: { ...base.params, lookback: 24, entry: 0.002, exit: 0.001 },
+    }
+    expect(evaluateRuntimeSignal("BTC", uptrend(), 0, trend)?.side).toBe("long")
+    expect(evaluateRuntimeSignal("BTC", downtrend(), 0, trend)?.side).toBe("short")
+  })
+
+  test("breakout buys a new channel high and shorts a new low", () => {
+    const breakout: RuntimeStrategy = {
+      ...base,
+      family: "breakout",
+      params: { ...base.params, lookback: 24, entry: 0, exit: 0 },
+    }
+    const flat = Array.from({ length: 40 }, () => 100)
+    expect(evaluateRuntimeSignal("BTC", [...flat, 130], 0, breakout)?.side).toBe("long")
+    expect(evaluateRuntimeSignal("BTC", [...flat, 70], 0, breakout)?.side).toBe("short")
+  })
+
   test("exit fires when the signal fades", () => {
     const flat = Array.from({ length: 40 }, () => 100)
     expect(shouldExitRuntime(flat, 0, base)).toBe(true)
