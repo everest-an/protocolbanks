@@ -92,8 +92,6 @@ const GATE_CONTRACTS: Record<string, string> = {
   SOL: "SOL_USDT",
 }
 
-const GATE_CHUNK_SECONDS = 2_000 * 2 * 3_600
-
 interface GateCandle {
   t: number // seconds
   o: string
@@ -103,10 +101,15 @@ interface GateCandle {
   v: number
 }
 
-async function gateChunk(contract: string, from: number, to: number): Promise<GateCandle[]> {
+async function gateChunk(
+  contract: string,
+  from: number,
+  to: number,
+  interval: "1h" | "2h",
+): Promise<GateCandle[]> {
   const url = `https://api.gateio.ws/api/v4/futures/usdt/candlesticks?contract=${encodeURIComponent(
     contract,
-  )}&interval=2h&from=${from}&to=${to}`
+  )}&interval=${interval}&from=${from}&to=${to}`
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), 30_000)
   try {
@@ -132,17 +135,21 @@ async function gateChunk(contract: string, from: number, to: number): Promise<Ga
  * Ranges are paginated at 2,000 bars and deduped. This is a cross-venue 2h
  * proxy; funding is 0 and funding-carry variants are excluded.
  */
-export async function loadGateValidationMarket(days = 730): Promise<MarketSeries[]> {
+export async function loadGateValidationMarket(
+  days = 730,
+  interval: "1h" | "2h" = "2h",
+): Promise<MarketSeries[]> {
   const end = Math.floor(Date.now() / 1000)
   const start = end - days * 86_400
+  const chunkSeconds = 2_000 * (interval === "1h" ? 3_600 : 2 * 3_600)
   const series: MarketSeries[] = []
 
   for (const coin of TOURNAMENT_COINS) {
     const contract = GATE_CONTRACTS[coin]
     const byTime = new Map<number, MarketBar>()
-    for (let from = start; from < end; from += GATE_CHUNK_SECONDS) {
-      const to = Math.min(from + GATE_CHUNK_SECONDS - 1, end)
-      const candles = await withRetry(() => gateChunk(contract, from, to), 3)
+    for (let from = start; from < end; from += chunkSeconds) {
+      const to = Math.min(from + chunkSeconds - 1, end)
+      const candles = await withRetry(() => gateChunk(contract, from, to, interval), 3)
       for (const candle of candles) {
         const t = Number(candle.t) * 1_000
         byTime.set(t, {
@@ -157,8 +164,8 @@ export async function loadGateValidationMarket(days = 730): Promise<MarketSeries
       }
     }
     const bars = [...byTime.values()].sort((a, b) => a.t - b.t)
-    if (bars.length < 8_000) {
-      throw new Error(`${coin}: not enough Gate 2h candles (${bars.length})`)
+    if (bars.length < 7_000) {
+      throw new Error(`${coin}: not enough Gate ${interval} candles (${bars.length})`)
     }
     series.push({ coin, bars })
   }

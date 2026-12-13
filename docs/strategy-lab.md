@@ -150,7 +150,9 @@ owner, not a global default.
 - `POST /api/strategies/deployments/stop` — stop `{ id }`.
 - `GET /api/cron/strategy-discovery` — cron-only discovery run.
 - `GET /api/cron/strategy-tournament` — cron-only tournament run.
+- `POST /api/strategies/validation-1h` — exact 1h check.
 - `GET /api/cron/strategy-paper` — 15-minute paper deployment tick.
+- `GET /api/cron/strategy-validation-1h` — daily 04:50 UTC.
 
 ## Database
 
