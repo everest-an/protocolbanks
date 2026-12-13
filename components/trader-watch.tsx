@@ -62,6 +62,21 @@ export function TraderWatch() {
   const [error, setError] = useState<string | null>(null)
   const [query, setQuery] = useState("")
   const [expanded, setExpanded] = useState<string | null>(null)
+  const [testing, setTesting] = useState<string | null>(null)
+  const [results, setResults] = useState<
+    Record<
+      string,
+      {
+        validationStatus: string
+        oosReturnPct: number
+        oosSharpe: number
+        oosMaxDrawdownPct: number
+        positiveFolds: number
+        totalFolds: number
+        passed: boolean
+      }
+    >
+  >({})
 
   const load = useCallback(async (target?: string) => {
     if (!address) return
@@ -93,6 +108,38 @@ export function TraderWatch() {
   useEffect(() => {
     void load()
   }, [load])
+
+  const testHypothesis = async (traderAddress: string) => {
+    if (!address) return
+    setTesting(traderAddress)
+    setError(null)
+    try {
+      const authFetch = createAuthenticatedFetch(address)
+      const response = await authFetch("/api/strategies/traders/hypothesis", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ address: traderAddress }),
+      })
+      const body = await response.json().catch(() => ({}))
+      if (!response.ok) throw new Error(body?.error || `HTTP ${response.status}`)
+      setResults((prev) => ({
+        ...prev,
+        [traderAddress]: {
+          validationStatus: body.validationStatus,
+          oosReturnPct: body.oosReturnPct,
+          oosSharpe: body.oosSharpe,
+          oosMaxDrawdownPct: body.oosMaxDrawdownPct,
+          positiveFolds: body.positiveFolds,
+          totalFolds: body.totalFolds,
+          passed: body.passed,
+        },
+      }))
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Hypothesis validation failed.")
+    } finally {
+      setTesting(null)
+    }
+  }
 
   const track = async () => {
     const value = query.trim()
@@ -248,6 +295,54 @@ export function TraderWatch() {
                       <p className="rounded-lg border border-primary/20 bg-primary/5 p-3 text-foreground">
                         {trader.hypothesis}
                       </p>
+                      {trader.hypothesisSupported && trader.suggestedFamily ? (
+                        <div className="rounded-lg border border-border p-3">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <p className="text-foreground">
+                              Testable:{" "}
+                              <span className="font-medium">
+                                {trader.suggestedFamily} {trader.suggestedLookback}h
+                              </span>
+                            </p>
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              className="gap-2"
+                              onClick={() => void testHypothesis(trader.address)}
+                              disabled={testing === trader.address}
+                            >
+                              {testing === trader.address && (
+                                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                              )}
+                              Test hypothesis
+                            </Button>
+                          </div>
+                          {results[trader.address] && (
+                            <p className="mt-2 text-xs text-muted-foreground">
+                              <Badge
+                                variant="outline"
+                                className={
+                                  results[trader.address].passed
+                                    ? "border-emerald-500/40 text-emerald-500"
+                                    : "border-red-500/40 text-red-500"
+                                }
+                              >
+                                {results[trader.address].validationStatus}
+                              </Badge>{" "}
+                              2y {results[trader.address].oosReturnPct >= 0 ? "+" : ""}
+                              {results[trader.address].oosReturnPct.toFixed(2)}% · Sharpe{" "}
+                              {results[trader.address].oosSharpe.toFixed(2)} · DD{" "}
+                              {results[trader.address].oosMaxDrawdownPct.toFixed(1)}% ·{" "}
+                              {results[trader.address].positiveFolds}/
+                              {results[trader.address].totalFolds} folds
+                            </p>
+                          )}
+                        </div>
+                      ) : (
+                        <p className="rounded-lg border border-border p-3 text-muted-foreground">
+                          {trader.hypothesisReason}
+                        </p>
+                      )}
                       <p className="text-muted-foreground">
                         {trader.history?.length
                           ? `Tracked ${trader.history.length} daily snapshot${

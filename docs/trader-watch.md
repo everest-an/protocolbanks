@@ -28,6 +28,24 @@ forces low confidence.
 The daily `strategy-trader-watch` cron at **05:15 UTC** writes one
 `trader_snapshots` row per active address; the card shows the latest history.
 
+### Hypothesis → DSL → v2
+
+The profile maps supported styles to one single-asset family and a lookback
+derived from average hold time:
+
+| Style | Family |
+|---|---|
+| market-making-like / short-horizon reversal | mean reversion |
+| high-frequency directional/scalp | momentum |
+| directional position trader | breakout |
+| multi-position / high-turnover multi-position | not supported (cross-sectional) |
+| inactive / mixed | not supported |
+
+`POST /api/strategies/traders/hypothesis` builds that variant, runs the 2-year
+Gate 2h walk-forward (15 folds, bootstrap ×4 families), creates a
+`strategy_candidates` row with `source_type = trader`, stores the fold and
+summary evaluations, and marks it provisional/failed. It never places an order.
+
 The Strategy Lab renders this as **Trader Watch**, with an Explorer link and a
 paste-any-address box.
 

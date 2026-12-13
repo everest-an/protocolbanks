@@ -1,5 +1,6 @@
 import { Prisma } from "@prisma/client"
 import { prisma } from "@/lib/prisma"
+import type { StrategyFamily, StrategyParams } from "./backtest"
 
 /**
  * Trader Watch — public Hyperliquid address research.
@@ -90,6 +91,11 @@ export interface TraderProfile {
   confidence: "low" | "medium" | "high"
   observations: string[]
   hypothesis: string
+  suggestedFamily: StrategyFamily | null
+  suggestedLookback: number | null
+  hypothesisSupported: boolean
+  hypothesisReason: string
+  hypothesisParams: StrategyParams | null
   history?: Array<{ capturedAt: string; equity: number; monthPnl: number | null }>
 }
 
@@ -190,6 +196,100 @@ function classify(
 export function normalizeTraderAddress(value: string): string | null {
   const address = value.trim()
   return ADDRESS_RE.test(address) ? address : null
+}
+
+function nearest(value: number, grid: number[]): number {
+  return grid.reduce((best, item) =>
+    Math.abs(item - value) < Math.abs(best - value) ? item : best,
+  )
+}
+
+export function buildTraderHypothesis(profile: {
+  style: TraderStyle
+  avgHoldMinutes: number | null
+  positions: number
+}): {
+  supported: boolean
+  family: StrategyFamily | null
+  lookback: number | null
+  params: StrategyParams | null
+  reason: string
+} {
+  const holdHours = profile.avgHoldMinutes ? profile.avgHoldMinutes / 60 : null
+  const common = { takeProfitPct: 0.03, stopLossPct: 0.02 }
+
+  if (profile.style === "inactive / withdrawn" || profile.style === "mixed / insufficient data") {
+    return {
+      supported: false,
+      family: null,
+      lookback: null,
+      params: null,
+      reason: "Insufficient activity or evidence to map to a single-asset DSL.",
+    }
+  }
+
+  if (profile.style.includes("multi-position")) {
+    return {
+      supported: false,
+      family: null,
+      lookback: null,
+      params: null,
+      reason:
+        "Multi-position book needs cross-sectional/relative-value logic; the current DSL is single-asset.",
+    }
+  }
+
+  if (profile.style === "high-frequency / market-making-like") {
+    const lookback = nearest(holdHours ?? 24, [12, 24, 48])
+    return {
+      supported: true,
+      family: "mean_reversion",
+      lookback,
+      params: { lookback, entry: 1.5, exit: 0.3, ...common },
+      reason: "Fast two-sided fills map to a short-horizon mean-reversion hypothesis.",
+    }
+  }
+
+  if (profile.style === "short-horizon reversal") {
+    const lookback = nearest(holdHours ?? 24, [12, 24, 48])
+    return {
+      supported: true,
+      family: "mean_reversion",
+      lookback,
+      params: { lookback, entry: 1.5, exit: 0.3, ...common },
+      reason: "High win rate with quick closes maps to a mean-reversion hypothesis.",
+    }
+  }
+
+  if (profile.style === "high-frequency directional/scalp") {
+    const lookback = nearest(holdHours ?? 24, [12, 24, 48])
+    return {
+      supported: true,
+      family: "momentum",
+      lookback,
+      params: { lookback, entry: 0.5, exit: 0.2, fundingWeight: 0, ...common },
+      reason: "Fast one-sided fills map to a short-horizon momentum hypothesis.",
+    }
+  }
+
+  if (profile.style === "directional position trader") {
+    const lookback = nearest(holdHours ?? 48, [24, 48, 96])
+    return {
+      supported: true,
+      family: "breakout",
+      lookback,
+      params: { lookback, entry: 0, exit: 0, ...common },
+      reason: "Concentrated directional positions map to a breakout/position hypothesis.",
+    }
+  }
+
+  return {
+    supported: false,
+    family: null,
+    lookback: null,
+    params: null,
+    reason: "No supported single-asset mapping for this style.",
+  }
 }
 
 export async function profileTrader(address: string): Promise<TraderProfile> {
@@ -329,6 +429,12 @@ export async function profileTrader(address: string): Promise<TraderProfile> {
                 ? "Hypothesis: quick closes and a high win rate fit a mean-reversion/scalp book; test z-score entries with tight stops."
                 : "Insufficient public fill evidence for a confident hypothesis; track longer and compare with price/funding regimes."
 
+  const mapped = buildTraderHypothesis({
+    style,
+    avgHoldMinutes,
+    positions: openPositions.length,
+  })
+
   const profile: TraderProfile = {
     address: normalized,
     label: seed?.label ?? `${normalized.slice(0, 6)}…${normalized.slice(-4)}`,
@@ -355,6 +461,11 @@ export async function profileTrader(address: string): Promise<TraderProfile> {
     confidence,
     observations,
     hypothesis,
+    suggestedFamily: mapped.family,
+    suggestedLookback: mapped.lookback,
+    hypothesisSupported: mapped.supported,
+    hypothesisReason: mapped.reason,
+    hypothesisParams: mapped.params,
   }
 
   cache.set(normalized.toLowerCase(), { at: Date.now(), profile })

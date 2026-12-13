@@ -7,10 +7,12 @@ import {
   buildStrategyVariants,
   type AggregateMetrics,
   type StrategyFamily,
+  type StrategyParams,
   type StrategyVariant,
 } from "./backtest"
 import { ensureCuratedCandidates } from "./curated"
 import { loadGateValidationMarket, type MarketSeries } from "./market-data"
+import { profileTrader } from "./trader-watch"
 
 const VALIDATION_DAYS = 730
 const TRAIN_DAYS = 90
@@ -334,6 +336,212 @@ export async function runValidationV2(): Promise<ValidationV2Summary> {
     trainDays: TRAIN_DAYS,
     testDays: TEST_DAYS,
     families: results,
+  }
+}
+
+export interface TraderHypothesisResult {
+  address: string
+  family: StrategyFamily
+  lookback: number
+  candidateId: string
+  validationStatus: "provisional" | "failed"
+  oosReturnPct: number
+  oosMaxDrawdownPct: number
+  oosSharpe: number
+  positiveFolds: number
+  totalFolds: number
+  trades: number
+  nominalP: number
+  adjustedP: number
+  passed: boolean
+  reason: string
+}
+
+export async function runTraderHypothesisValidation(
+  address: string,
+): Promise<TraderHypothesisResult> {
+  const profile = await profileTrader(address)
+  if (
+    !profile.hypothesisSupported ||
+    !profile.suggestedFamily ||
+    !profile.hypothesisParams
+  ) {
+    throw new Error(profile.hypothesisReason)
+  }
+
+  const family = profile.suggestedFamily
+  const originalParams = profile.hypothesisParams
+  const lookback = originalParams.lookback
+  const params: StrategyParams = {
+    ...originalParams,
+    lookback: Math.max(3, Math.round(originalParams.lookback / 2)),
+  }
+  const label = `Trader hint ${address.slice(0, 6)}…${address.slice(-4)} · ${family} ${lookback}h`
+
+  const market = await loadGateValidationMarket(VALIDATION_DAYS)
+  const start = market[0].bars[0].t
+  const end = market[0].bars[market[0].bars.length - 1].t
+  const folds: FoldRecord[] = []
+
+  for (
+    let offset = WARMUP_DAYS * DAY_MS;
+    offset + (TRAIN_DAYS + TEST_DAYS) * DAY_MS <= VALIDATION_DAYS * DAY_MS;
+    offset += STEP_DAYS * DAY_MS
+  ) {
+    const testStart = start + offset + TRAIN_DAYS * DAY_MS
+    const testEnd = Math.min(testStart + TEST_DAYS * DAY_MS, end)
+    if (testEnd <= testStart) break
+    const testMarket = sliceBars(market, testStart, testEnd)
+    if (testMarket.some((coin) => coin.bars.length < 150)) continue
+    const test = aggregateResults(
+      testMarket.map((coin) => backtestBars(coin.bars, family, params)),
+    )
+    folds.push({
+      fold: folds.length + 1,
+      trainStart: new Date(testStart - TRAIN_DAYS * DAY_MS).toISOString(),
+      testStart: new Date(testStart).toISOString(),
+      testEnd: new Date(testEnd).toISOString(),
+      selectedLabel: label,
+      selectedParams: { ...params, label },
+      test,
+    })
+  }
+
+  if (folds.length === 0) throw new Error("No walk-forward folds produced")
+
+  const returns = folds.map((fold) => fold.test.returnPct)
+  const aggregate = foldAggregate(returns)
+  const positiveFolds = returns.filter((value) => value > 0).length
+  const trades = folds.reduce((sum, fold) => sum + fold.test.trades, 0)
+  const nominalP = bootstrapPValue(returns)
+  // Four broad families were used to choose this mapping.
+  const adjustedP = Math.min(1, nominalP * 4)
+  const passed =
+    aggregate.totalReturnPct > 0 &&
+    aggregate.sharpe > 0.5 &&
+    aggregate.maxDrawdownPct <= 15 &&
+    positiveFolds / folds.length >= 0.5 &&
+    trades >= 20 &&
+    nominalP < 0.1
+  const validationStatus = passed ? "provisional" : "failed"
+
+  const runId = randomUUID()
+  const sourceKey = `trader:${address.toLowerCase()}:${family}:${lookback}`
+  const candidate = await prisma.strategyCandidate.upsert({
+    where: { source_key: sourceKey },
+    create: {
+      source_key: sourceKey,
+      source_type: "trader",
+      source_url: `https://app.hyperliquid.xyz/explorer/address/${address}`,
+      name: label,
+      summary: profile.hypothesisReason,
+      license: "PUBLIC-DATA",
+      strategy_type: "logic",
+      status: passed ? "screened" : "discovered",
+      validation_status: validationStatus,
+      validation_summary: {
+        protocol: "trader-hypothesis-gate-2h",
+        proxy: true,
+        runId,
+        oosReturnPct: aggregate.totalReturnPct,
+        oosSharpe: aggregate.sharpe,
+        oosMaxDrawdownPct: aggregate.maxDrawdownPct,
+        positiveFolds,
+        totalFolds: folds.length,
+        trades,
+        nominalP: round(nominalP, 4),
+        adjustedP: round(adjustedP, 4),
+      } as Prisma.InputJsonValue,
+      tags: ["trader-watch", family],
+      metadata: {
+        traderAddress: address.toLowerCase(),
+        family,
+        lookback,
+        resolution: "2h",
+        source: "gate.io USDT perpetual",
+      } as Prisma.InputJsonValue,
+      last_evaluated_at: new Date(),
+    },
+    update: {
+      name: label,
+      summary: profile.hypothesisReason,
+      status: passed ? "screened" : "discovered",
+      validation_status: validationStatus,
+      validation_summary: {
+        protocol: "trader-hypothesis-gate-2h",
+        proxy: true,
+        runId,
+        oosReturnPct: aggregate.totalReturnPct,
+        oosSharpe: aggregate.sharpe,
+        oosMaxDrawdownPct: aggregate.maxDrawdownPct,
+        positiveFolds,
+        totalFolds: folds.length,
+        trades,
+        nominalP: round(nominalP, 4),
+        adjustedP: round(adjustedP, 4),
+      } as Prisma.InputJsonValue,
+      last_evaluated_at: new Date(),
+    },
+  })
+
+  await prisma.strategyEvaluation.createMany({
+    data: [
+      ...folds.map((fold) => ({
+        candidate_id: candidate.id,
+        run_id: runId,
+        family,
+        params: {
+          ...fold.selectedParams,
+          protocol: "trader-hypothesis-gate-2h",
+          traderAddress: address.toLowerCase(),
+        } as Prisma.InputJsonValue,
+        window_label: `trader_wf_fold_${fold.fold}`,
+        window_start: new Date(fold.testStart),
+        window_end: new Date(fold.testEnd),
+        metrics: fold.test as unknown as Prisma.InputJsonValue,
+        score: fold.test.returnPct,
+        passed: fold.test.returnPct > 0,
+      })),
+      {
+        candidate_id: candidate.id,
+        run_id: runId,
+        family,
+        params: { ...params, label } as Prisma.InputJsonValue,
+        window_label: "trader_wf_summary",
+        window_start: new Date(folds[0].testStart),
+        window_end: new Date(folds[folds.length - 1].testEnd),
+        metrics: {
+          oosReturnPct: aggregate.totalReturnPct,
+          oosSharpe: aggregate.sharpe,
+          oosMaxDrawdownPct: aggregate.maxDrawdownPct,
+          positiveFolds,
+          totalFolds: folds.length,
+          trades,
+          nominalP: round(nominalP, 4),
+          adjustedP: round(adjustedP, 4),
+        } as unknown as Prisma.InputJsonValue,
+        score: aggregate.sharpe,
+        passed,
+      },
+    ],
+  })
+
+  return {
+    address,
+    family,
+    lookback,
+    candidateId: candidate.id,
+    validationStatus,
+    oosReturnPct: aggregate.totalReturnPct,
+    oosMaxDrawdownPct: aggregate.maxDrawdownPct,
+    oosSharpe: aggregate.sharpe,
+    positiveFolds,
+    totalFolds: folds.length,
+    trades,
+    nominalP: round(nominalP, 4),
+    adjustedP: round(adjustedP, 4),
+    passed,
+    reason: profile.hypothesisReason,
   }
 }
 
