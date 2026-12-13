@@ -2364,6 +2364,55 @@ model StrategyCandidate {
   @@map("strategy_candidates")
 }
 
+/// Public Hyperliquid address being watched. No tenant data; no identity.
+model TrackedTrader {
+  id         String   @id @default(uuid())
+  address    String   @unique
+  label      String?
+  note       String?
+  source     String   @default("seed") // seed | manual
+  active     Boolean  @default(true)
+  created_at DateTime @default(now())
+  updated_at DateTime @updatedAt
+
+  snapshots TraderSnapshot[]
+
+  @@index([active])
+  @@map("tracked_traders")
+}
+
+/// Daily snapshot of a tracked address. Fills/style are public-data inference,
+/// not the trader's actual strategy.
+model TraderSnapshot {
+  id                     String   @id @default(uuid())
+  tracked_trader_id      String
+  address                String
+  captured_at            DateTime @default(now())
+  equity                 Float
+  month_pnl              Float?
+  month_volume           Float?
+  positions              Int      @default(0)
+  fills_sampled          Int      @default(0)
+  sampled_days           Float    @default(0)
+  fills_per_day          Float    @default(0)
+  unique_coins           Int      @default(0)
+  open_longs             Int      @default(0)
+  open_shorts            Int      @default(0)
+  win_rate               Float?
+  closed_pnl             Float?
+  avg_fill_interval_minutes Float?
+  largest_position_usd   Float?
+  style                  String
+  confidence             String
+  metrics                Json?
+
+  trader TrackedTrader @relation(fields: [tracked_trader_id], references: [id], onDelete: Cascade)
+
+  @@index([tracked_trader_id, captured_at])
+  @@index([address, captured_at])
+  @@map("trader_snapshots")
+}
+
 /// One tournament result for a strategy variant and window. Evaluations are
 /// append-only; the latest run is selected by created_at / run_id.
 model StrategyEvaluation {

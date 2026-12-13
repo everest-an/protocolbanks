@@ -77,6 +77,10 @@
     {
       "path": "/api/cron/strategy-daily-summary",
       "schedule": "0 5 * * *"
+    },
+    {
+      "path": "/api/cron/strategy-trader-watch",
+      "schedule": "15 5 * * *"
     }
   ]
 }

@@ -25,8 +25,10 @@ import { Input } from "@/components/ui/input"
 import { Skeleton } from "@/components/ui/skeleton"
 
 const STYLE_STYLE: Record<string, string> = {
-  "high-frequency / likely market maker": "border-blue-500/40 text-blue-500",
-  "multi-position / likely market maker or portfolio": "border-violet-500/40 text-violet-500",
+  "high-frequency / market-making-like": "border-blue-500/40 text-blue-500",
+  "high-frequency directional/scalp": "border-cyan-500/40 text-cyan-500",
+  "high-turnover multi-position book": "border-violet-500/40 text-violet-500",
+  "multi-position portfolio": "border-indigo-500/40 text-indigo-500",
   "directional position trader": "border-emerald-500/40 text-emerald-500",
   "short-horizon reversal": "border-amber-500/40 text-amber-500",
   "inactive / withdrawn": "border-red-500/40 text-red-500",
@@ -98,8 +100,33 @@ export function TraderWatch() {
       setError("Enter a valid Hyperliquid 0x address.")
       return
     }
-    await load(value)
-    setQuery("")
+    if (!address) return
+    setLoading(true)
+    setError(null)
+    try {
+      const authFetch = createAuthenticatedFetch(address)
+      const response = await authFetch("/api/strategies/traders", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ address: value }),
+      })
+      const body = await response.json().catch(() => ({}))
+      if (!response.ok) throw new Error(body?.error || `HTTP ${response.status}`)
+      const trader = body.trader as TraderProfile
+      setTraders((prev) => {
+        const map = new Map(prev.map((item) => [item.address, item]))
+        map.set(trader.address, { ...trader, history: body.history ?? [] })
+        return [...map.values()].sort(
+          (a, b) => Number(b.accountValue > 0) - Number(a.accountValue > 0),
+        )
+      })
+      setQuery("")
+      setExpanded(trader.address)
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not add trader.")
+    } finally {
+      setLoading(false)
+    }
   }
 
   return (
@@ -220,6 +247,15 @@ export function TraderWatch() {
                       </ul>
                       <p className="rounded-lg border border-primary/20 bg-primary/5 p-3 text-foreground">
                         {trader.hypothesis}
+                      </p>
+                      <p className="text-muted-foreground">
+                        {trader.history?.length
+                          ? `Tracked ${trader.history.length} daily snapshot${
+                              trader.history.length === 1 ? "" : "s"
+                            } · latest equity ${usd(
+                              trader.history[0]?.equity ?? trader.accountValue,
+                            )}`
+                          : "Daily snapshots start at 05:15 UTC once the address is saved."}
                       </p>
                       <p className="text-muted-foreground">
                         Inferred from public fills only. Test the hypothesis through the
