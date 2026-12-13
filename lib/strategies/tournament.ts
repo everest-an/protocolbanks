@@ -136,12 +136,22 @@ export async function runStrategyTournament(days = 90): Promise<TournamentRunRes
       .filter((row) => row.family === family && row.window_label === "full")
       .sort((a, b) => b.score - a.score)[0]
     if (!best) continue
+    const current = await prisma.strategyCandidate.findUnique({
+      where: { id: candidate.id },
+      select: { validation_status: true },
+    })
+    // A new 90-day screen must never resurrect a candidate that already failed
+    // the 2-year walk-forward. The daily 04:15 tournament runs before the
+    // 04:45 validation; without this guard it would flip failed → screened
+    // for half an hour.
+    const canPromote = best.passed && current?.validation_status !== "failed"
+
     await prisma.strategyCandidate.update({
       where: { id: candidate.id },
       data: {
         best_score: best.score,
         last_evaluated_at: new Date(),
-        ...(best.passed ? { status: "screened" } : {}),
+        ...(canPromote ? { status: "screened" } : {}),
       },
     })
   }
