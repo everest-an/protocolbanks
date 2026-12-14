@@ -13,6 +13,13 @@ import {
 } from "./backtest"
 import { ensureCuratedCandidates } from "./curated"
 import { loadGateValidationMarket, type MarketSeries } from "./market-data"
+import {
+  aggregateRegimes,
+  classifyWindow,
+  loadRegimeConfig,
+  type FoldRegime,
+  type RegimeMatrix,
+} from "./regimes"
 import { profileTrader } from "./trader-watch"
 
 const VALIDATION_DAYS = 730
@@ -32,6 +39,7 @@ export interface FoldRecord {
   selectedLabel: string
   selectedParams: Record<string, unknown>
   test: AggregateMetrics
+  regime?: FoldRegime
 }
 
 export interface FamilyValidation {
@@ -51,6 +59,7 @@ export interface FamilyValidation {
   adjustedP: number
   passed: boolean
   validationStatus: "validated" | "provisional" | "failed"
+  regimes: RegimeMatrix
 }
 
 export interface ValidationV2Summary {
@@ -133,7 +142,9 @@ async function validateFamily(
   variants: StrategyVariant[],
   market: MarketSeries[],
   candidate: { id: string; name: string },
+  interval: "1h" | "2h",
 ): Promise<FamilyValidation> {
+  const regimeConfig = await loadRegimeConfig()
   const end = market[0].bars[market[0].bars.length - 1].t
   const start = market[0].bars[0].t
   // Gate's 10,000-point history limit gives 833 days at 2h but only 416 days
@@ -199,6 +210,7 @@ async function validateFamily(
       selectedLabel: selected.variant.label,
       selectedParams: { ...selected.variant.params, label: selected.variant.label },
       test,
+      regime: classifyWindow(market, trainEnd, testEnd, regimeConfig, interval),
     })
     foldIndex += 1
   }
@@ -228,6 +240,11 @@ async function validateFamily(
   const validationStatus: FamilyValidation["validationStatus"] = passed
     ? "provisional"
     : "failed"
+  const regimes = aggregateRegimes(
+    folds
+      .filter((fold): fold is typeof fold & { regime: FoldRegime } => Boolean(fold.regime))
+      .map((fold) => ({ regime: fold.regime, returnPct: fold.test.returnPct })),
+  )
 
   return {
     family,
@@ -246,6 +263,7 @@ async function validateFamily(
     adjustedP: round(adjustedP, 4),
     passed,
     validationStatus,
+    regimes,
   }
 }
 
@@ -267,7 +285,7 @@ export async function runValidationV2(): Promise<ValidationV2Summary> {
     const candidate = curated.get(family)
     if (!candidate) continue
     const variants = allVariants.filter((variant) => variant.family === family)
-    const result = await validateFamily(family, variants, market, candidate)
+    const result = await validateFamily(family, variants, market, candidate, "2h")
     results.push(result)
 
     // Audit rows: one per fold plus a summary row.
@@ -279,7 +297,10 @@ export async function runValidationV2(): Promise<ValidationV2Summary> {
       window_label: `wf_fold_${fold.fold}`,
       window_start: new Date(fold.testStart),
       window_end: new Date(fold.testEnd),
-      metrics: fold.test as unknown as Prisma.InputJsonValue,
+      metrics: {
+        ...fold.test,
+        regime: fold.regime ?? null,
+      } as unknown as Prisma.InputJsonValue,
       score: fold.test.returnPct,
       passed: fold.test.returnPct > 0,
     }))
@@ -308,6 +329,7 @@ export async function runValidationV2(): Promise<ValidationV2Summary> {
             nominalP: result.nominalP,
             adjustedP: result.adjustedP,
             selectedCounts: result.selectedCounts,
+            regimes: result.regimes,
           } as unknown as Prisma.InputJsonValue,
           score: result.oosSharpe,
           passed: result.passed,
@@ -334,7 +356,8 @@ export async function runValidationV2(): Promise<ValidationV2Summary> {
           trades: result.trades,
           nominalP: result.nominalP,
           adjustedP: result.adjustedP,
-        } as Prisma.InputJsonValue,
+          regimes: result.regimes,
+        } as unknown as Prisma.InputJsonValue,
         last_evaluated_at: new Date(),
       },
     })
