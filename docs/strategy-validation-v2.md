@@ -18,14 +18,23 @@ Written before the v2 run:
 | Test window | 30 days |
 | Step | 30 days |
 | Folds | ~15 (180 → 720 days) |
-| Variants | 45 price-only variants: 18 momentum, 9 mean reversion, 9 trend, 3 breakout, 6 cross-sectional |
+| Variants | 51 price-only variants: 18 momentum, 9 mean reversion, 9 trend, 3 breakout, 6 cross-sectional momentum, 6 cross-sectional mean reversion |
 | Lookbacks | scaled from hours to 2h bars (÷2), preserving the time horizon |
 | Excluded | funding carry (price-only v2; it needs 24 months of funding) |
 | Selection | best train score in each fold only |
 | Test | the selected variant on the next 30 days |
 | Costs | 0.045% fee + 0.05% slippage per side |
 | Aggregate | compounded fold returns, max drawdown, fold Sharpe (annualized ×√12) |
-| Multiple testing | deterministic bootstrap p-value × 45 variants (Bonferroni) |
+| Multiple testing | deterministic bootstrap p-value × variants in the family (Bonferroni) |
+
+## Added family (post-freeze)
+
+**Cross-sectional mean reversion** was added after the first regime matrix. It
+ranks BTC/ETH/SOL by the prior move, longs the weakest and shorts the strongest,
+and rebalances every 1–2 days. It uses the same folds, costs and gates; no gate
+was changed after seeing its result. It is validation-only because the runtime
+does not support portfolio allocation. See
+[cross-sectional mean reversion](cross-sectional-mean-reversion.md).
 
 ## Gates
 

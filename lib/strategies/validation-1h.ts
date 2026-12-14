@@ -104,7 +104,7 @@ function variantTest(
   market: MarketSeries[],
   params: Parameters<typeof backtestBars>[2],
 ): AggregateMetrics {
-  return family === "cross_sectional_momentum"
+  return family.startsWith("cross_sectional")
     ? backtestCrossSectional(market, params)
     : aggregateResults(market.map((coin) => backtestBars(coin.bars, family, params)))
 }
@@ -121,6 +121,7 @@ export async function runExact1hValidation(): Promise<Exact1hSummary> {
     "trend",
     "breakout",
     "cross_sectional_momentum",
+    "cross_sectional_mean_reversion",
   ]
   const results: FamilyExact1h[] = []
 

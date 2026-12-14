@@ -35,7 +35,7 @@ function trendWithReversals(length = 300): number[] {
 describe("strategy tournament", () => {
   test("builds the expected parameter grid", () => {
     const variants = buildStrategyVariants()
-    expect(variants.length).toBe(47)
+    expect(variants.length).toBe(53)
     expect(new Set(variants.map((variant) => variant.family))).toEqual(
       new Set([
         "momentum",
@@ -44,6 +44,7 @@ describe("strategy tournament", () => {
         "trend",
         "breakout",
         "cross_sectional_momentum",
+        "cross_sectional_mean_reversion",
       ]),
     )
     expect(new Set(variants.map((variant) => variant.label)).size).toBe(variants.length)
@@ -111,6 +112,42 @@ describe("strategy tournament", () => {
     expect(result.coins).toBe(3)
     expect(result.trades).toBeGreaterThan(0)
     expect(Number.isFinite(result.returnPct)).toBe(true)
+  })
+
+  test("cross-sectional mean reversion reverses the ranking", () => {
+    const length = 300
+    const panel: MarketSeries[] = [
+      {
+        coin: "BTC",
+        bars: bars(Array.from({ length }, (_, index) => 100 * 1.01 ** index)),
+      },
+      { coin: "ETH", bars: bars(Array.from({ length }, () => 100)) },
+      {
+        coin: "SOL",
+        bars: bars(Array.from({ length }, (_, index) => 100 * 0.99 ** index)),
+      },
+    ]
+    const base = {
+      lookback: 12,
+      rebalanceBars: 6,
+      topN: 1,
+      entry: 0,
+      exit: 0,
+      takeProfitPct: 0.03,
+      stopLossPct: 0.02,
+    }
+    const momentum = backtestCrossSectional(panel, {
+      ...base,
+      crossSectionalMode: "momentum",
+    })
+    const reversion = backtestCrossSectional(panel, {
+      ...base,
+      crossSectionalMode: "mean_reversion",
+    })
+
+    expect(momentum.trades).toBeGreaterThan(0)
+    expect(reversion.trades).toBeGreaterThan(0)
+    expect(momentum.returnPct).toBeGreaterThan(reversion.returnPct)
   })
 
   test("aggregate and gate reject weak results", () => {
