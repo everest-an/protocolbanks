@@ -16,6 +16,8 @@ the control plane for agent commerce. Start here and follow the links.
 | [Strategy Lab](strategy-lab.md) | Strategy discovery, provenance, licensing, the gated pipeline, and the sandbox/auto-promotion rules |
 | [Strategy validation v2](strategy-validation-v2.md) | Frozen walk-forward protocol, bootstrap/Bonferroni gates, and provisional/validated status |
 | [Regime-aware validation](regime-validation.md) | Conditional strategy × regime matrix, manual thresholds and AI suggestions |
+| [Lagged chop filter](chop-filter-research.md) | Research-only test of the mean-reversion × chop cell; negative result and limits |
+| [Cross-sectional mean reversion](cross-sectional-mean-reversion.md) | Validation-only mirror of cross-sectional momentum; negative Hyperliquid check |
 | [Trader Watch](trader-watch.md) | Public Hyperliquid address tracking, style inference, hypotheses and the no-copy-trading limits |
 | [Escrow Design](ESCROW_DESIGN.md) | Design-only: contract escrow, roles, interface and legal limits |
 | [Product Guide](PRODUCT_GUIDE.md) | **Full functional reference**: every surface, what it does, how to use it, and its limits |

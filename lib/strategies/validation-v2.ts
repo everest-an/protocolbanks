@@ -162,7 +162,7 @@ async function validateFamily(
     label: `${variant.label} · 2h`,
   }))
 
-  const isCrossSectional = family === "cross_sectional_momentum"
+  const isCrossSectional = family.startsWith("cross_sectional")
   const folds: FoldRecord[] = []
   const selectedCounts: Record<string, number> = {}
   let foldIndex = 0
@@ -278,6 +278,7 @@ export async function runValidationV2(): Promise<ValidationV2Summary> {
     "trend",
     "breakout",
     "cross_sectional_momentum",
+    "cross_sectional_mean_reversion",
   ]
   const results: FamilyValidation[] = []
 
@@ -435,7 +436,7 @@ export async function runTraderHypothesisValidation(
     const testMarket = sliceBars(market, testStart, testEnd)
     if (testMarket.some((coin) => coin.bars.length < 150)) continue
     const test =
-      family === "cross_sectional_momentum"
+      family.startsWith("cross_sectional")
         ? backtestCrossSectional(testMarket, params)
         : aggregateResults(
             testMarket.map((coin) => backtestBars(coin.bars, family, params)),
@@ -481,7 +482,7 @@ export async function runTraderHypothesisValidation(
       summary: profile.hypothesisReason,
       license: "PUBLIC-DATA",
       strategy_type: "logic",
-      runtime_supported: family !== "cross_sectional_momentum",
+      runtime_supported: !family.startsWith("cross_sectional"),
       status: passed ? "screened" : "discovered",
       validation_status: validationStatus,
       validation_summary: {
@@ -504,14 +505,14 @@ export async function runTraderHypothesisValidation(
         lookback,
         resolution: "2h",
         source: "gate.io USDT perpetual",
-        runtime: family === "cross_sectional_momentum" ? "unsupported" : "supported",
+        runtime: family.startsWith("cross_sectional") ? "unsupported" : "supported",
       } as Prisma.InputJsonValue,
       last_evaluated_at: new Date(),
     },
     update: {
       name: label,
       summary: profile.hypothesisReason,
-      runtime_supported: family !== "cross_sectional_momentum",
+      runtime_supported: !family.startsWith("cross_sectional"),
       status: passed ? "screened" : "discovered",
       validation_status: validationStatus,
       validation_summary: {

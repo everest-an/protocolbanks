@@ -8,6 +8,7 @@ export type StrategyFamily =
   | "trend"
   | "breakout"
   | "cross_sectional_momentum"
+  | "cross_sectional_mean_reversion"
 
 export interface StrategyParams {
   lookback: number
@@ -18,6 +19,12 @@ export interface StrategyParams {
   stopLossPct: number
   rebalanceBars?: number
   topN?: number
+  /** Only take mean-reversion entries when the trailing window is range-bound. */
+  regimeFilter?: "chop"
+  regimeLookback?: number
+  regimeTrendThresholdPct?: number
+  /** Cross-sectional ranking direction; defaults to momentum. */
+  crossSectionalMode?: "momentum" | "mean_reversion"
 }
 
 export interface StrategyVariant {
@@ -39,6 +46,17 @@ export interface BacktestMetrics {
 
 export interface BacktestResult extends BacktestMetrics {
   equity: number[]
+}
+
+export interface BacktestOptions {
+  /**
+   * Leading bars used only to warm indicators. No trades or metrics are
+   * recorded before this index, so a regime filter can see history that is
+   * older than the measured window.
+   */
+  warmupBars?: number
+  /** First equity-curve index used for Sharpe; defaults to the trading start. */
+  metricsStartIndex?: number
 }
 
 const INITIAL_EQUITY = 10_000
@@ -111,20 +129,60 @@ export function buildStrategyVariants(): StrategyVariant[] {
     })
   }
 
-  for (const lookback of [24, 48, 96]) {
-    for (const rebalanceBars of [12, 24]) {
+  for (const mode of ["momentum", "mean_reversion"] as const) {
+    const family =
+      mode === "momentum"
+        ? "cross_sectional_momentum"
+        : "cross_sectional_mean_reversion"
+    for (const lookback of [24, 48, 96]) {
+      for (const rebalanceBars of [12, 24]) {
+        variants.push({
+          family,
+          params: {
+            lookback,
+            rebalanceBars,
+            topN: 1,
+            entry: 0,
+            exit: 0,
+            takeProfitPct,
+            stopLossPct,
+            crossSectionalMode: mode,
+          },
+          label: `Cross-sectional ${mode === "momentum" ? "momentum" : "mean reversion"} ${lookback} · rebalance ${rebalanceBars}`,
+        })
+      }
+    }
+  }
+
+  return variants
+}
+
+/**
+ * Research variants: mean reversion only trades when the trailing 30-day
+ * return is inside ±5%. The filter uses only closed bars, so a signal at bar i
+ * is filled at i+1. Kept separate from the production grid until it has a
+ * positive walk-forward and a paper record.
+ */
+export function buildMeanReversionChopVariants(): StrategyVariant[] {
+  const variants: StrategyVariant[] = []
+  const takeProfitPct = 0.03
+  const stopLossPct = 0.02
+
+  for (const lookback of [12, 24, 48]) {
+    for (const entry of [1.0, 1.5, 2.0]) {
       variants.push({
-        family: "cross_sectional_momentum",
+        family: "mean_reversion",
         params: {
           lookback,
-          rebalanceBars,
-          topN: 1,
-          entry: 0,
-          exit: 0,
+          entry,
+          exit: 0.3,
           takeProfitPct,
           stopLossPct,
+          regimeFilter: "chop",
+          regimeLookback: 24 * 30,
+          regimeTrendThresholdPct: 5,
         },
-        label: `Cross-sectional momentum ${lookback} · rebalance ${rebalanceBars}`,
+        label: `Mean reversion ${lookback}h · entry ${entry} · chop filter`,
       })
     }
   }
@@ -163,6 +221,21 @@ export function priorChannel(
   return Number.isFinite(high) && Number.isFinite(low) ? { high, low } : null
 }
 
+export function chopFilterAllows(
+  params: StrategyParams,
+  closes: number[],
+  index: number,
+): boolean {
+  if (params.regimeFilter !== "chop") return true
+  const lookback = params.regimeLookback ?? 24 * 30
+  const threshold = params.regimeTrendThresholdPct ?? 5
+  if (index < lookback) return false
+  const past = closes[index - lookback]
+  if (!(past > 0)) return false
+  const trailingReturnPct = (closes[index] / past - 1) * 100
+  return Math.abs(trailingReturnPct) < threshold
+}
+
 function signalFor(
   family: StrategyFamily,
   params: StrategyParams,
@@ -196,6 +269,7 @@ function signalFor(
     return 0
   }
   if (family === "mean_reversion") {
+    if (!chopFilterAllows(params, closes, index)) return 0
     if (z <= -params.entry) return 1
     if (z >= params.entry) return -1
     return 0
@@ -229,6 +303,7 @@ function exitSignal(
     const score = (1 - fw) * Math.max(-1, Math.min(1, z / 2)) + fw * fundingScore(bar.funding)
     return Math.abs(score) < params.exit
   }
+  if (!chopFilterAllows(params, closes, index)) return true
   return Math.abs(z) < params.exit
 }
 
@@ -255,8 +330,12 @@ export function backtestBars(
   bars: MarketBar[],
   family: StrategyFamily,
   params: StrategyParams,
+  options: BacktestOptions = {},
 ): BacktestResult {
-  const startIndex = Math.min(params.lookback + 2, Math.max(0, bars.length - 1))
+  const startIndex = Math.min(
+    Math.max(params.lookback + 2, Math.floor(options.warmupBars ?? 0)),
+    Math.max(0, bars.length - 1),
+  )
   let equity = INITIAL_EQUITY
   let peak = equity
   let worstDrawdown = 0
@@ -266,6 +345,7 @@ export function backtestBars(
   let fundingUsd = 0
   const tradeReturns: number[] = []
   const equityCurve: number[] = [equity]
+  const metricsStart = Math.max(0, Math.floor(options.metricsStartIndex ?? 0))
   const closes: number[] = []
 
   const markEquity = (value: number) => {
@@ -363,7 +443,7 @@ export function backtestBars(
     returnPct: round(((equity / INITIAL_EQUITY) - 1) * 100),
     buyHoldPct: round(buyHoldPct),
     maxDrawdownPct: round(worstDrawdown),
-    sharpe: round(sharpe(equityCurve), 3),
+    sharpe: round(sharpe(equityCurve.slice(metricsStart)), 3),
     trades: tradeReturns.length,
     winRate: tradeReturns.length ? round((wins / tradeReturns.length) * 100, 1) : 0,
     feesUsd: round(feesUsd),
@@ -392,6 +472,7 @@ export function backtestCrossSectional(
   const lookback = Math.max(2, Math.round(params.lookback))
   const rebalanceBars = Math.max(1, Math.round(params.rebalanceBars ?? 12))
   const topN = Math.max(1, Math.round(params.topN ?? 1))
+  const mode = params.crossSectionalMode ?? "momentum"
 
   const timeMaps = series.map((coin) => new Map(coin.bars.map((bar) => [bar.t, bar])))
   const times = series[0].bars
@@ -450,20 +531,21 @@ export function backtestCrossSectional(
       }
       positions = []
 
-      const momentum = series
+      const ranked = series
         .map((coin, coinIndex) => ({
           coin: coin.coin,
           value:
             closesByCoin[coinIndex][index] / closesByCoin[coinIndex][index - lookback] - 1,
         }))
         .sort((a, b) => b.value - a.value)
+      if (mode === "mean_reversion") ranked.reverse()
 
-      const legs = Math.min(topN, Math.floor(momentum.length / 2))
+      const legs = Math.min(topN, Math.floor(ranked.length / 2))
       if (legs > 0) {
         const notional = equity / (legs * 2)
         for (let leg = 0; leg < legs; leg += 1) {
-          const long = momentum[leg]
-          const short = momentum[momentum.length - 1 - leg]
+          const long = ranked[leg]
+          const short = ranked[ranked.length - 1 - leg]
           for (const [coin, side] of [
             [long.coin, 1] as const,
             [short.coin, -1] as const,

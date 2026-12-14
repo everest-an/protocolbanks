@@ -59,6 +59,14 @@ const CURATED: CuratedSpec[] = [
     family: "cross_sectional_momentum",
     tags: ["cross-sectional", "momentum", "portfolio", "validation-only"],
   },
+  {
+    key: "curated:cross-sectional-mean-reversion",
+    name: "Cross-Sectional Mean Reversion (curated)",
+    summary:
+      "Ranks BTC/ETH/SOL by the prior move, longs the weakest and shorts the strongest with equal notional, rebalanced every 1–2 days. Validation-only until the runtime supports portfolio allocation.",
+    family: "cross_sectional_mean_reversion",
+    tags: ["cross-sectional", "mean-reversion", "portfolio", "validation-only"],
+  },
 ]
 
 export async function ensureCuratedCandidates(): Promise<Map<StrategyFamily, { id: string; name: string }>> {
@@ -76,24 +84,24 @@ export async function ensureCuratedCandidates(): Promise<Map<StrategyFamily, { i
         license: "PROPRIETARY",
         strategy_type: "logic",
         status: "discovered",
-        runtime_supported: spec.family !== "cross_sectional_momentum",
+        runtime_supported: !spec.family.startsWith("cross_sectional"),
         tags: spec.tags,
         metadata: {
           curated: true,
           family: spec.family,
-          runtime: spec.family === "cross_sectional_momentum" ? "unsupported" : "supported",
+          runtime: spec.family.startsWith("cross_sectional") ? "unsupported" : "supported",
         } as Prisma.InputJsonValue,
       },
       update: {
         name: spec.name,
         summary: spec.summary,
-        runtime_supported: spec.family !== "cross_sectional_momentum",
+        runtime_supported: !spec.family.startsWith("cross_sectional"),
         tags: spec.tags,
         last_seen_at: new Date(),
         metadata: {
           curated: true,
           family: spec.family,
-          runtime: spec.family === "cross_sectional_momentum" ? "unsupported" : "supported",
+          runtime: spec.family.startsWith("cross_sectional") ? "unsupported" : "supported",
         } as Prisma.InputJsonValue,
       },
     })
