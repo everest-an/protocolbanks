@@ -79,6 +79,13 @@ Paper deployment requires `provisional` or `validated`. Live is still disabled.
 - `GET /api/strategies/validation-v2` — current summaries.
 - `GET /api/cron/strategy-validation-v2` — daily 04:45 UTC.
 
+## Regime matrix
+
+Each test window is also labeled by trend, volatility, funding and dispersion;
+the stored `regimes` matrix reports conditional OOS return and win rate. It is
+descriptive only and does not change the gate or promote a candidate. See
+[regime-aware validation](regime-validation.md) for thresholds and limits.
+
 ## Remaining limitations
 
 - Cross-venue proxy: Gate.io USDT perps, not Hyperliquid execution. 2h bars,

@@ -11,6 +11,13 @@ import {
 } from "./backtest"
 import { ensureCuratedCandidates } from "./curated"
 import { loadGateValidationMarket, type MarketSeries } from "./market-data"
+import {
+  aggregateRegimes,
+  classifyWindow,
+  loadRegimeConfig,
+  type FoldRegime,
+  type RegimeMatrix,
+} from "./regimes"
 import { bootstrapPValue } from "./validation-v2"
 
 /**
@@ -40,6 +47,7 @@ export interface FamilyExact1h {
   adjustedP: number
   passed: boolean
   validationStatus: "provisional" | "failed"
+  regimes: RegimeMatrix
 }
 
 export interface Exact1hSummary {
@@ -104,6 +112,7 @@ function variantTest(
 export async function runExact1hValidation(): Promise<Exact1hSummary> {
   const market = await loadGateValidationMarket(DAYS, "1h")
   const curated = await ensureCuratedCandidates()
+  const regimeConfig = await loadRegimeConfig()
   const variants = buildStrategyVariants()
   const runId = randomUUID()
   const families: StrategyFamily[] = [
@@ -128,6 +137,7 @@ export async function runExact1hValidation(): Promise<Exact1hSummary> {
       label: string
       params: typeof familyVariants[number]["params"]
       test: AggregateMetrics
+      regime: FoldRegime
     }> = []
 
     for (
@@ -158,6 +168,7 @@ export async function runExact1hValidation(): Promise<Exact1hSummary> {
         label: best.variant.label,
         params: best.variant.params,
         test,
+        regime: classifyWindow(market, trainEnd, testEnd, regimeConfig, "1h"),
       })
     }
 
@@ -176,6 +187,9 @@ export async function runExact1hValidation(): Promise<Exact1hSummary> {
       trades >= 20 &&
       nominalP < 0.1
     const validationStatus = passed ? "provisional" : "failed"
+    const regimes = aggregateRegimes(
+      folds.map((fold) => ({ regime: fold.regime, returnPct: fold.test.returnPct })),
+    )
 
     const current = await prisma.strategyCandidate.findUnique({
       where: { id: candidate.id },
@@ -209,8 +223,9 @@ export async function runExact1hValidation(): Promise<Exact1hSummary> {
             nominalP: round(nominalP, 4),
             adjustedP: round(adjustedP, 4),
             validationStatus: nextStatus,
+            regimes,
           },
-        } as Prisma.InputJsonValue,
+        } as unknown as Prisma.InputJsonValue,
         last_evaluated_at: new Date(),
       },
     })
@@ -225,7 +240,10 @@ export async function runExact1hValidation(): Promise<Exact1hSummary> {
           window_label: `wf1h_fold_${fold.fold}`,
           window_start: new Date(fold.testStart),
           window_end: new Date(fold.testEnd),
-          metrics: fold.test as unknown as Prisma.InputJsonValue,
+          metrics: {
+            ...fold.test,
+            regime: fold.regime,
+          } as unknown as Prisma.InputJsonValue,
           score: fold.test.returnPct,
           passed: fold.test.returnPct > 0,
         })),
@@ -266,6 +284,7 @@ export async function runExact1hValidation(): Promise<Exact1hSummary> {
       adjustedP: round(adjustedP, 4),
       passed,
       validationStatus: nextStatus === "failed" ? "failed" : "provisional",
+      regimes,
     })
   }
 

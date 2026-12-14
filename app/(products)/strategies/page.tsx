@@ -44,6 +44,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog"
 import { TraderWatch } from "@/components/trader-watch"
+import { RegimePanel } from "@/components/regime-panel"
 import {
   Select,
   SelectContent,
@@ -642,6 +643,8 @@ export default function StrategyLabPage() {
       </GlassCard>
 
       <TraderWatch />
+
+      <RegimePanel />
 
       <div className="flex flex-wrap items-center gap-2">
         {STAGES.map((item) => (

@@ -2365,6 +2365,17 @@ model StrategyCandidate {
   @@map("strategy_candidates")
 }
 
+/// Manual regime thresholds used by the walk-forward regime matrix.
+model StrategyRegimeConfig {
+  id                       String   @id @default("global")
+  trend_threshold_pct      Float    @default(5)
+  vol_threshold_pct        Float    @default(45)
+  dispersion_threshold_pct Float    @default(5)
+  updated_at               DateTime @updatedAt
+
+  @@map("strategy_regime_config")
+}
+
 /// Public Hyperliquid address being watched. No tenant data; no identity.
 model TrackedTrader {
   id         String   @id @default(uuid())
