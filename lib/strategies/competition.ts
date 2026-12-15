@@ -7,6 +7,11 @@ import {
   type OpenRouterMessage,
 } from "@/lib/agent/openrouter"
 import type { StrategyParams } from "./backtest"
+import {
+  estimatePerformanceFee,
+  strategyFeePolicy,
+  type StrategyFeePolicy,
+} from "./strategy-fees"
 
 const OPENROUTER_SEATS: Array<{ slug: string; model: string }> = [
   { slug: "nemotron-super", model: "nvidia/nemotron-3.5-super-vl:free" },
@@ -65,6 +70,8 @@ export interface CompetitionSeatView {
     maxDrawdownPct: number
     netPnl: number
     fees: number
+    estimatedFee: number
+    netPnlAfterFee: number
     closedTrades: number
     openTrades: number
     winRate: number
@@ -516,10 +523,13 @@ function maxDrawdown(equity: Array<{ v: number }>): number {
 
 export async function getCompetitionLeaderboard(owner = "platform"): Promise<{
   generatedAt: string
+  feePolicy: StrategyFeePolicy
   seats: CompetitionSeatView[]
 }> {
+  const scope = owner.toLowerCase()
+  const feePolicy = strategyFeePolicy(scope)
   const seats = await prisma.strategyCompetitionSeat.findMany({
-    where: { owner_address: owner.toLowerCase() },
+    where: { owner_address: scope },
     orderBy: { created_at: "asc" },
   })
 
@@ -553,6 +563,8 @@ export async function getCompetitionLeaderboard(owner = "platform"): Promise<{
       const pnl = closed.reduce((sum, trade) => sum + (trade.pnl ?? 0), 0)
       const fees = closed.reduce((sum, trade) => sum + (trade.fees ?? 0), 0)
       const wins = closed.filter((trade) => (trade.pnl ?? 0) > 0).length
+      const netPnl = pnl - fees
+      const estimatedFee = estimatePerformanceFee(netPnl, feePolicy)
       const returnPct = seat.budget_usd > 0
         ? ((equity - seat.budget_usd) / seat.budget_usd) * 100
         : 0
@@ -569,7 +581,7 @@ export async function getCompetitionLeaderboard(owner = "platform"): Promise<{
         closed.length >= 10 &&
         returnPct > 0 &&
         dd <= 10 &&
-        pnl - fees > 0
+        netPnl - estimatedFee > 0
 
       const params = (seat.params ?? {}) as Record<string, unknown>
       return {
@@ -596,8 +608,10 @@ export async function getCompetitionLeaderboard(owner = "platform"): Promise<{
           equity: round(equity),
           returnPct: round(returnPct),
           maxDrawdownPct: round(dd),
-          netPnl: round(pnl - fees),
+          netPnl: round(netPnl),
           fees: round(fees),
+          estimatedFee: round(estimatedFee),
+          netPnlAfterFee: round(netPnl - estimatedFee),
           closedTrades: closed.length,
           openTrades: open.length,
           winRate: closed.length ? round((wins / closed.length) * 100, 1) : 0,
@@ -616,7 +630,7 @@ export async function getCompetitionLeaderboard(owner = "platform"): Promise<{
     row.rank = index + 1
   })
 
-  return { generatedAt: new Date().toISOString(), seats: rows }
+  return { generatedAt: new Date().toISOString(), feePolicy, seats: rows }
 }
 
 export async function promoteCompetitionSeat(
