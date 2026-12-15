@@ -21,6 +21,8 @@ interface SeatMetrics {
   maxDrawdownPct: number
   netPnl: number
   fees: number
+  estimatedFee: number
+  netPnlAfterFee: number
   closedTrades: number
   openTrades: number
   winRate: number
@@ -51,8 +53,16 @@ interface CompetitionSeat {
   rank: number
 }
 
+interface FeePolicy {
+  performanceFeePct: number
+  exempt: boolean
+  reason: "platform" | "owner" | "external"
+  basis: "net_profit"
+}
+
 interface CompetitionBoard {
   generatedAt: string
+  feePolicy: FeePolicy
   seats: CompetitionSeat[]
 }
 
@@ -257,6 +267,7 @@ export function CompetitionPanel() {
                             ? "text-red-500"
                             : "text-muted-foreground"
                       }`}
+                      title={`Net PnL $${seat.metrics.netPnl.toFixed(2)} · est. fee $${seat.metrics.estimatedFee.toFixed(2)} · after fee $${seat.metrics.netPnlAfterFee.toFixed(2)}`}
                     >
                       {seat.metrics.returnPct > 0 ? "+" : ""}
                       {seat.metrics.returnPct.toFixed(2)}%
@@ -335,11 +346,20 @@ export function CompetitionPanel() {
           </div>
         )}
         {board && (
-          <p className="mt-3 text-[11px] text-muted-foreground">
-            Snapshot {new Date(board.generatedAt).toLocaleString()} · {seats.length} seats ·
-            paper accounts only. Promotion marks the seat for live review; it does not
-            open a live order.
-          </p>
+          <div className="mt-3 space-y-1 text-[11px] text-muted-foreground">
+            <p>
+              Fee policy:{" "}
+              {board.feePolicy.exempt
+                ? `waived for this wallet (${board.feePolicy.reason})`
+                : `${board.feePolicy.performanceFeePct}% of positive net profit (paper estimate)`}
+              .
+            </p>
+            <p>
+              Snapshot {new Date(board.generatedAt).toLocaleString()} · {seats.length}{" "}
+              seats · paper accounts only. Promotion marks the seat for live review; it
+              does not open a live order.
+            </p>
+          </div>
         )}
       </GlassCardContent>
     </GlassCard>

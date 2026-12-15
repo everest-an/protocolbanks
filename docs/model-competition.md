@@ -74,6 +74,20 @@ when all are true:
 and the candidate `screened` for live review. It does **not** open a live order;
 live execution still requires the normal operator path and existing gates.
 
+## Strategy usage fee
+
+- External wallets: **20% performance fee on positive net profit** (default,
+  configurable via `STRATEGY_PERFORMANCE_FEE_PCT`, 0–50).
+- Owner wallet `0xbf0d7119f553eb5f85c9806f0849f9c86a9b768c` and the `platform`
+  demo are exempt; additional exemptions via `STRATEGY_FEE_EXEMPT_WALLETS`
+  (comma-separated, overrides the default list).
+- The leaderboard shows estimated fee/net-after-fee per seat and the applicable
+  policy in the panel footer. Promotion requires positive net **after** estimated
+  fee.
+- This is an accounting/estimate policy. Paper seats never charge real money;
+  actual live collection still requires an authorized settlement/invoice path
+  (Protocol Bank remains non-custodial).
+
 ## Web / Telegram controls
 
 No OpenCode or local CLI is needed by customers. The models and API keys live
