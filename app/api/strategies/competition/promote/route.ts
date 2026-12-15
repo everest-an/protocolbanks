@@ -11,7 +11,7 @@ export const maxDuration = 30
 
 const schema = z.object({ seatId: z.string().min(1).max(80) })
 
-export const POST = withAuth(async (request: NextRequest) => {
+export const POST = withAuth(async (request: NextRequest, address) => {
   let body: unknown
   try {
     body = await request.json()
@@ -23,8 +23,8 @@ export const POST = withAuth(async (request: NextRequest) => {
     return NextResponse.json({ error: "seatId is required" }, { status: 400 })
   }
   try {
-    await promoteCompetitionSeat(parsed.data.seatId)
-    return NextResponse.json(await getCompetitionLeaderboard())
+    await promoteCompetitionSeat(parsed.data.seatId, address)
+    return NextResponse.json(await getCompetitionLeaderboard(address))
   } catch (error) {
     return NextResponse.json(
       { error: error instanceof Error ? error.message : "Could not promote seat" },

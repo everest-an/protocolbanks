@@ -8,17 +8,17 @@ import {
 export const dynamic = "force-dynamic"
 export const maxDuration = 60
 
-export const GET = withAuth(async () => {
-  const board = await getCompetitionLeaderboard()
+export const GET = withAuth(async (_request, address) => {
+  const board = await getCompetitionLeaderboard(address)
   return NextResponse.json(board, {
     headers: { "Cache-Control": "no-store" },
   })
 })
 
-export const POST = withAuth(async () => {
+export const POST = withAuth(async (_request, address) => {
   try {
-    const created = await ensureCompetitionSeats()
-    const board = await getCompetitionLeaderboard()
+    const created = await ensureCompetitionSeats(address)
+    const board = await getCompetitionLeaderboard(address)
     return NextResponse.json({ created, ...board })
   } catch (error) {
     return NextResponse.json(

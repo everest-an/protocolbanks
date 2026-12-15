@@ -1,9 +1,9 @@
-// rls:system — cron route: no wallet request context. Seeds the paper-only
-// model competition seats if they do not exist yet.
+// rls:system — cron route: no wallet request context. Seeds the platform demo
+// seats if missing and repairs existing per-owner paper competition seats.
 import { NextResponse, type NextRequest } from "next/server"
 import { verifyCronAuth } from "@/lib/cron-auth"
 import {
-  ensureCompetitionSeats,
+  ensureAllCompetitionSeats,
   getCompetitionLeaderboard,
 } from "@/lib/strategies/competition"
 
@@ -15,12 +15,12 @@ export async function GET(request: NextRequest) {
   if (authError) return authError
 
   try {
-    const created = await ensureCompetitionSeats()
-    const board = await getCompetitionLeaderboard()
+    const created = await ensureAllCompetitionSeats()
+    const board = await getCompetitionLeaderboard("platform")
     return NextResponse.json({
       ok: true,
       created,
-      seats: board.seats.length,
+      platformSeats: board.seats.length,
       generatedAt: board.generatedAt,
     })
   } catch (error) {

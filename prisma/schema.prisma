@@ -2381,7 +2381,8 @@ model StrategyRegimeConfig {
 /// existing paper cron can tick it independently.
 model StrategyCompetitionSeat {
   id               String   @id @default(uuid())
-  name             String   @unique
+  owner_address    String   @default("platform")
+  name             String
   provider         String
   model            String
   family           String
@@ -2399,7 +2400,9 @@ model StrategyCompetitionSeat {
   created_at       DateTime @default(now())
   updated_at       DateTime @updatedAt
 
+  @@unique([owner_address, name])
   @@index([status, created_at])
+  @@index([owner_address, status])
   @@map("strategy_competition_seats")
 }
 

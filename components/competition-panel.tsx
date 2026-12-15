@@ -149,10 +149,10 @@ export function CompetitionPanel() {
               <Badge variant="outline">Paper only</Badge>
             </div>
             <GlassCardDescription>
-              Rule baselines and free OpenRouter models each run a $500 virtual seat on
-              BTC/ETH/SOL. The 15m paper cron ticks every seat; promote only after 7+
-              days, 10+ closed trades, positive net PnL and max drawdown ≤ 10%. Live
-              execution stays manual.
+              Your rule baselines and free OpenRouter models each run a $500 virtual
+              seat on BTC/ETH/SOL. The 15m paper cron ticks every seat; promote only
+              after 7+ days, 10+ closed trades, positive net PnL and max drawdown ≤
+              10%. Live execution stays manual.
             </GlassCardDescription>
           </div>
           <div className="flex items-center gap-2">
@@ -180,8 +180,8 @@ export function CompetitionPanel() {
       <GlassCardContent>
         {seats.length === 0 ? (
           <p className="py-4 text-sm text-muted-foreground">
-            No competition seats yet. Start the competition to create rule and free-model
-            paper seats.
+            You do not have any competition seats yet. Start your competition to
+            create rule and free-model paper seats for this wallet.
           </p>
         ) : (
           <div className="overflow-x-auto">

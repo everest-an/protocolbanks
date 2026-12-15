@@ -14,13 +14,16 @@ describe("model competition", () => {
     }
   })
 
-  test("paper wallets are deterministic and unique", () => {
-    const a = competitionWallet("rules-momentum")
-    const b = competitionWallet("rules-momentum")
-    const c = competitionWallet("nemotron-lightning")
+  test("paper wallets are deterministic, unique and scoped by owner", () => {
+    const a = competitionWallet("platform", "rules-momentum")
+    const b = competitionWallet("platform", "rules-momentum")
+    const c = competitionWallet("platform", "rules-nemotron")
+    const ownerA = competitionWallet("0xaaa", "rules-momentum")
+    const ownerB = competitionWallet("0xbbb", "rules-momentum")
     expect(a).toBe(b)
     expect(a).not.toBe(c)
-    expect(a).toMatch(/^0x[0-9a-f]{40}$/)
+    expect(ownerA).not.toBe(ownerB)
+    expect(ownerA).toMatch(/^0x[0-9a-f]{40}$/)
   })
 
   test("parses and clamps a model proposal", () => {
