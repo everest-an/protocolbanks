@@ -83,6 +83,7 @@ on the server.
 
 - connected wallet → `Model competition` panel → `Start competition` creates
   that wallet's 6 seats (server calls the models);
+- `Pause` / `Resume` controls pause or resume a seat's paper tick;
 - `Promote` only appears for that wallet's eligible seats;
 - `GET/POST /api/strategies/competition` and `POST .../promote` are scoped to
   the authenticated wallet; one customer cannot read or change another's seats.

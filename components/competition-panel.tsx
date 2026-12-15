@@ -65,6 +65,7 @@ export function CompetitionPanel() {
   const [loading, setLoading] = useState(false)
   const [starting, setStarting] = useState(false)
   const [promoting, setPromoting] = useState<string | null>(null)
+  const [controlling, setControlling] = useState<string | null>(null)
 
   const load = useCallback(async () => {
     if (!address) return
@@ -133,6 +134,27 @@ export function CompetitionPanel() {
       toast.error(cause instanceof Error ? cause.message : "Could not promote seat")
     } finally {
       setPromoting(null)
+    }
+  }
+
+  const control = async (seatId: string, action: "pause" | "resume") => {
+    if (!address) return
+    setControlling(seatId)
+    try {
+      const authFetch = createAuthenticatedFetch(address)
+      const response = await authFetch("/api/strategies/competition/control", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ seatId, action }),
+      })
+      const body = await response.json().catch(() => ({}))
+      if (!response.ok) throw new Error(body?.error || `HTTP ${response.status}`)
+      setBoard(body as CompetitionBoard)
+      toast.success(action === "pause" ? "Seat paused" : "Seat resumed")
+    } catch (cause) {
+      toast.error(cause instanceof Error ? cause.message : "Could not update seat")
+    } finally {
+      setControlling(null)
     }
   }
 
@@ -252,27 +274,59 @@ export function CompetitionPanel() {
                       {seat.metrics.winRate.toFixed(0)}%
                     </td>
                     <td className="px-2 py-2 text-right">
-                      {seat.promotionStatus === "promoted" ? (
-                        <Badge variant="outline" className="border-emerald-500/40 text-emerald-500">
-                          Promoted
-                        </Badge>
-                      ) : seat.eligible ? (
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          onClick={() => void promote(seat.id)}
-                          disabled={promoting === seat.id}
-                        >
-                          {promoting === seat.id ? (
-                            <Loader2 className="mr-1 h-3 w-3 animate-spin" />
-                          ) : null}
-                          Promote
-                        </Button>
-                      ) : (
-                        <span className="text-[11px] text-muted-foreground">
-                          {seat.lastTickAt ? "running" : "waiting for tick"}
-                        </span>
-                      )}
+                      <div className="flex flex-col items-end gap-1">
+                        {seat.promotionStatus === "promoted" ? (
+                          <Badge variant="outline" className="border-emerald-500/40 text-emerald-500">
+                            Promoted
+                          </Badge>
+                        ) : seat.eligible ? (
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() => void promote(seat.id)}
+                            disabled={promoting === seat.id}
+                          >
+                            {promoting === seat.id ? (
+                              <Loader2 className="mr-1 h-3 w-3 animate-spin" />
+                            ) : null}
+                            Promote
+                          </Button>
+                        ) : (
+                          <span className="text-[11px] text-muted-foreground">
+                            {seat.status === "paused"
+                              ? "paused"
+                              : seat.lastTickAt
+                                ? "running"
+                                : "waiting for tick"}
+                          </span>
+                        )}
+                        {seat.status === "paused" ? (
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() => void control(seat.id, "resume")}
+                            disabled={controlling === seat.id}
+                          >
+                            {controlling === seat.id ? (
+                              <Loader2 className="mr-1 h-3 w-3 animate-spin" />
+                            ) : null}
+                            Resume
+                          </Button>
+                        ) : (
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            className="h-6 px-2 text-[11px] text-muted-foreground"
+                            onClick={() => void control(seat.id, "pause")}
+                            disabled={controlling === seat.id}
+                          >
+                            {controlling === seat.id ? (
+                              <Loader2 className="mr-1 h-3 w-3 animate-spin" />
+                            ) : null}
+                            Pause
+                          </Button>
+                        )}
+                      </div>
                     </td>
                   </tr>
                 ))}
