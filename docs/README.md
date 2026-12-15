@@ -19,6 +19,7 @@ the control plane for agent commerce. Start here and follow the links.
 | [Lagged chop filter](chop-filter-research.md) | Research-only test of the mean-reversion × chop cell; negative result and limits |
 | [Cross-sectional mean reversion](cross-sectional-mean-reversion.md) | Validation-only mirror of cross-sectional momentum; negative Hyperliquid check |
 | [Pairs and lead-lag](pairs-leadlag-research.md) | BTC/ETH/SOL pair spreads and BTC→alt lead-lag; negative on Hyperliquid 1h |
+| [Model competition](model-competition.md) | Paper-only multi-agent/multi-model seats, leaderboard and promotion gates |
 | [Trader Watch](trader-watch.md) | Public Hyperliquid address tracking, style inference, hypotheses and the no-copy-trading limits |
 | [Escrow Design](ESCROW_DESIGN.md) | Design-only: contract escrow, roles, interface and legal limits |
 | [Product Guide](PRODUCT_GUIDE.md) | **Full functional reference**: every surface, what it does, how to use it, and its limits |
