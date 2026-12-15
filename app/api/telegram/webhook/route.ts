@@ -232,7 +232,7 @@ export async function POST(req: NextRequest) {
     void recordEvent({ name: 'wallet_bound', wallet: row.wallet_address })
     await send(
       chatId,
-      `✅ 绑定成功：${row.wallet_address.slice(0, 6)}…${row.wallet_address.slice(-4)}\n交易进展会推送到这里；直接发消息问我账户情况即可；发 /unbind 可解绑。`,
+      `✅ 绑定成功：${row.wallet_address.slice(0, 6)}…${row.wallet_address.slice(-4)}\n交易进展会推送到这里；直接发消息问我账户情况即可。\n\n/comp 查看或启动你的模型比赛（paper）；/strategy 查看或调整当前策略；/unbind 解绑。`,
     )
     return NextResponse.json({ ok: true })
   }
@@ -287,6 +287,93 @@ export async function POST(req: NextRequest) {
   } else {
     // Owner DM keeps the operator account.
     walletForChat = (process.env.TG_ACCOUNT_WALLET || '').toLowerCase()
+  }
+
+  // ── Model competition (paper only, per bound wallet) ─────────────────
+  const compMatch = /^\/comp(?:@\w+)?(?:\s+(.*))?$/i.exec(text)
+  if (compMatch) {
+    if (!walletForChat) {
+      await send(chatId, '请先在 protocolbanks.com → Settings → Telegram 绑定账户。')
+      return NextResponse.json({ ok: true })
+    }
+    const compWallet = walletForChat.toLowerCase()
+    const {
+      ensureCompetitionSeats,
+      getCompetitionLeaderboard,
+      promoteCompetitionSeat,
+      setCompetitionSeatPaused,
+    } = await import('@/lib/strategies/competition')
+    const formatBoard = (board: Awaited<ReturnType<typeof getCompetitionLeaderboard>>) => {
+      if (board.seats.length === 0) {
+        return '你还没有 competition seats。发送 /comp start 创建 6 个 paper seat。'
+      }
+      const lines = board.seats.map((seat) => {
+        const ret = `${seat.metrics.returnPct >= 0 ? '+' : ''}${seat.metrics.returnPct.toFixed(2)}%`
+        const tag =
+          seat.promotionStatus === 'promoted'
+            ? ' · promoted'
+            : seat.eligible
+              ? ' · eligible'
+              : ''
+        return `${seat.rank}. ${seat.name} · ${seat.family} · ${ret} · $${seat.metrics.equity.toFixed(2)} · ${seat.metrics.closedTrades} closed${tag}`
+      })
+      return `🏁 Model competition（paper）\n${lines.join('\n')}\n\n/comp start · /comp pause <seat> · /comp resume <seat> · /comp promote <seat>`
+    }
+    const args = (compMatch[1] ?? '').trim().split(/\s+/).filter(Boolean)
+    const sub = (args[0] ?? 'list').toLowerCase()
+
+    if (sub === 'list' || sub === 'status') {
+      await send(chatId, formatBoard(await getCompetitionLeaderboard(compWallet)))
+      return NextResponse.json({ ok: true })
+    }
+    if (isGroup) {
+      await send(chatId, '群里只能查看 competition；/comp start、pause、resume、promote 请在私聊操作。')
+      return NextResponse.json({ ok: true })
+    }
+    if (sub === 'start') {
+      await send(chatId, '正在为你的钱包创建 6 个 paper seat（调用免费模型可能需要 20–40 秒）…')
+      try {
+        const created = await ensureCompetitionSeats(compWallet)
+        const board = await getCompetitionLeaderboard(compWallet)
+        await send(chatId, `${created ? '已创建' : '已存在'}\n${formatBoard(board)}`)
+      } catch (error) {
+        await send(chatId, `创建失败：${error instanceof Error ? error.message : 'unknown error'}`)
+      }
+      return NextResponse.json({ ok: true })
+    }
+    if (sub === 'pause' || sub === 'resume') {
+      const slug = args[1]
+      if (!slug) {
+        await send(chatId, `用法：/comp ${sub} <seat>，例如 /comp ${sub} rules-momentum`)
+        return NextResponse.json({ ok: true })
+      }
+      try {
+        await setCompetitionSeatPaused(compWallet, slug, sub === 'pause')
+        await send(chatId, `${sub === 'pause' ? '已暂停' : '已恢复'} ${slug}\n${formatBoard(await getCompetitionLeaderboard(compWallet))}`)
+      } catch (error) {
+        await send(chatId, `操作失败：${error instanceof Error ? error.message : 'unknown error'}`)
+      }
+      return NextResponse.json({ ok: true })
+    }
+    if (sub === 'promote') {
+      const slug = args[1]
+      if (!slug) {
+        await send(chatId, '用法：/comp promote <seat>，例如 /comp promote rules-momentum')
+        return NextResponse.json({ ok: true })
+      }
+      try {
+        const board = await getCompetitionLeaderboard(compWallet)
+        const seat = board.seats.find((item) => item.name === slug)
+        if (!seat) throw new Error(`找不到 seat: ${slug}`)
+        await promoteCompetitionSeat(seat.id, compWallet)
+        await send(chatId, `✅ ${slug} 已标记 promoted（进入 live review；不会自动下单）`)
+      } catch (error) {
+        await send(chatId, `Promote 失败：${error instanceof Error ? error.message : 'unknown error'}`)
+      }
+      return NextResponse.json({ ok: true })
+    }
+    await send(chatId, '用法：/comp · /comp start · /comp pause <seat> · /comp resume <seat> · /comp promote <seat>')
+    return NextResponse.json({ ok: true })
   }
 
   // ── Strategy: readable anywhere, changed only in a private chat ──────

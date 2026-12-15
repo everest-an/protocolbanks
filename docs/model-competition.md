@@ -7,6 +7,11 @@ review. Live execution is still manual; auto-live stays off.
 
 ## Seats
 
+Seats are **per owner wallet** (`owner_address`). The platform demo uses the
+reserved owner `platform`; a customer's seats are created under their connected
+wallet. Wallets are deterministic from `owner + slug`, so two customers can both
+have a `rules-momentum` seat without sharing state.
+
 Each seat gets:
 
 - a deterministic paper wallet (`0x` + hash of the slug; no private key),
@@ -69,16 +74,38 @@ when all are true:
 and the candidate `screened` for live review. It does **not** open a live order;
 live execution still requires the normal operator path and existing gates.
 
+## Web / Telegram controls
+
+No OpenCode or local CLI is needed by customers. The models and API keys live
+on the server.
+
+**Web (Strategy Lab):**
+
+- connected wallet → `Model competition` panel → `Start competition` creates
+  that wallet's 6 seats (server calls the models);
+- `Promote` only appears for that wallet's eligible seats;
+- `GET/POST /api/strategies/competition` and `POST .../promote` are scoped to
+  the authenticated wallet; one customer cannot read or change another's seats.
+
+**Telegram (bound account):**
+
+- `/comp` or `/comp list` — show your seats/leaderboard (read-only in groups);
+- `/comp start` — create your 6 paper seats (private chat);
+- `/comp pause <seat>` / `/comp resume <seat>` — pause/resume a paper seat;
+- `/comp promote <seat>` — promote an eligible seat to live review;
+- binding is `/start <code>` from Settings → Telegram; `/unbind` removes it.
+
+Mutations are private-chat only; groups can only view.
+
 ## Scheduling / operations
 
-- `POST /api/strategies/competition` seeds the seats (authenticated; used by the
-  Start button).
-- `GET /api/cron/strategy-competition` runs daily at 05:05 UTC and seeds seats if
-  missing.
+- `POST /api/strategies/competition` seeds the authenticated wallet's seats.
+- `GET /api/cron/strategy-competition` runs daily at 05:05 UTC, ensures the
+  `platform` demo seats and repairs existing per-owner seats.
 - `GET /api/cron/strategy-paper` (every 15 minutes) ticks every active paper
   deployment, including competition seats.
-- Manual seed script: `scripts/seed-competition.ts` (use `--env-file` /
-  `DOTENV_CONFIG_PATH` with the deployment env).
+- Manual seed script: `scripts/seed-competition.ts` (platform seats; use
+  `--env-file` / `DOTENV_CONFIG_PATH` with the deployment env).
 
 ## Limits
 
@@ -99,4 +126,5 @@ live execution still requires the normal operator path and existing gates.
 - `app/api/strategies/competition/*` — read/start/promote.
 - `app/api/cron/strategy-competition/route.ts` — daily seed.
 - `scripts/053_strategy_competition.sql` — table.
+- `scripts/054_competition_per_wallet.sql` — `owner_address` and per-owner uniqueness.
 - `lib/__tests__/strategy-competition.test.ts` — seat/model/parse tests.

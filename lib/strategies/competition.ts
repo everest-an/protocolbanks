@@ -134,12 +134,21 @@ function round(value: number, digits = 2): number {
   return Math.round(value * factor) / factor
 }
 
-export function competitionWallet(slug: string): string {
-  const hash = createHash("sha256")
-    .update(`protocol-bank-competition:${slug}`)
-    .digest("hex")
-    .slice(0, 40)
+export function competitionWallet(owner: string, slug: string): string {
+  const scope = owner === "platform" ? "platform" : owner.toLowerCase()
+  const seed =
+    scope === "platform"
+      ? `protocol-bank-competition:${slug}`
+      : `protocol-bank-competition:${scope}:${slug}`
+  const hash = createHash("sha256").update(seed).digest("hex").slice(0, 40)
   return `0x${hash}`
+}
+
+function candidateSourceKey(owner: string, slug: string): string {
+  const scope = owner === "platform" ? "platform" : owner.toLowerCase()
+  return scope === "platform"
+    ? `competition:${slug}`
+    : `competition:${scope}:${slug}`
 }
 
 function normalizeProposal(input: unknown): {
@@ -301,15 +310,18 @@ export async function proposeCompetitionSeat(
 async function ensureSeatResources(
   spec: CompetitionSeatSpec,
   proposal: CompetitionProposal,
+  owner: string,
 ): Promise<{ candidateId: string; deploymentId: string; params: Record<string, unknown> }> {
-  const wallet = competitionWallet(spec.slug)
+  const scope = owner.toLowerCase()
+  const wallet = competitionWallet(scope, spec.slug)
+  const sourceKey = candidateSourceKey(scope, spec.slug)
   const label = `${spec.slug} · ${proposal.family}`
   const params = { ...proposal.params, label }
 
   const candidate = await prisma.strategyCandidate.upsert({
-    where: { source_key: `competition:${spec.slug}` },
+    where: { source_key: sourceKey },
     create: {
-      source_key: `competition:${spec.slug}`,
+      source_key: sourceKey,
       source_type: "competition",
       source_url: "https://www.protocolbanks.com/strategies",
       name: `Competition · ${spec.slug}`,
@@ -387,12 +399,15 @@ async function ensureSeatResources(
 async function createSeat(
   spec: CompetitionSeatSpec,
   proposal: CompetitionProposal,
+  owner: string,
 ): Promise<void> {
-  const wallet = competitionWallet(spec.slug)
-  const resources = await ensureSeatResources(spec, proposal)
+  const scope = owner.toLowerCase()
+  const wallet = competitionWallet(scope, spec.slug)
+  const resources = await ensureSeatResources(spec, proposal, scope)
 
   await prisma.strategyCompetitionSeat.create({
     data: {
+      owner_address: scope,
       name: spec.slug,
       provider: spec.provider,
       model: spec.model,
@@ -412,8 +427,11 @@ async function createSeat(
   })
 }
 
-export async function ensureCompetitionSeats(): Promise<boolean> {
-  const existing = await prisma.strategyCompetitionSeat.findMany()
+export async function ensureCompetitionSeats(owner = "platform"): Promise<boolean> {
+  const scope = owner.toLowerCase()
+  const existing = await prisma.strategyCompetitionSeat.findMany({
+    where: { owner_address: scope },
+  })
   const byName = new Map(existing.map((seat) => [seat.name, seat]))
   const specs = DEFAULT_COMPETITION_SEATS
   const missing = specs.filter((spec) => !byName.has(spec.slug))
@@ -424,14 +442,15 @@ export async function ensureCompetitionSeats(): Promise<boolean> {
       missing.map((spec, index) => proposeCompetitionSeat(spec, index)),
     )
     for (let index = 0; index < missing.length; index += 1) {
-      await createSeat(missing[index], proposals[index])
+      await createSeat(missing[index], proposals[index], scope)
       created = true
     }
   }
 
-  // Repair existing seats whose candidate/account/deployment was partially
+  // Repair active seats whose candidate/account/deployment was partially
   // removed (e.g. a failed reset) without calling the models again.
   for (const seat of existing) {
+    if (seat.status !== "active") continue
     const spec: CompetitionSeatSpec =
       specs.find((item) => item.slug === seat.name) ?? {
         slug: seat.name,
@@ -449,7 +468,7 @@ export async function ensureCompetitionSeats(): Promise<boolean> {
       source: seat.proposal_source as CompetitionProposal["source"],
       error: seat.last_error ?? undefined,
     }
-    const resources = await ensureSeatResources(spec, proposal)
+    const resources = await ensureSeatResources(spec, proposal, scope)
     if (
       resources.candidateId !== seat.candidate_id ||
       resources.deploymentId !== seat.deployment_id
@@ -467,6 +486,20 @@ export async function ensureCompetitionSeats(): Promise<boolean> {
   return created
 }
 
+/** Cron entry: ensures the platform demo seats and repairs every owner's seats. */
+export async function ensureAllCompetitionSeats(): Promise<boolean> {
+  let created = await ensureCompetitionSeats("platform")
+  const owners = await prisma.strategyCompetitionSeat.findMany({
+    distinct: ["owner_address"],
+    select: { owner_address: true },
+  })
+  for (const row of owners) {
+    if (row.owner_address === "platform") continue
+    created = (await ensureCompetitionSeats(row.owner_address)) || created
+  }
+  return created
+}
+
 function maxDrawdown(equity: Array<{ v: number }>): number {
   let peak = 0
   let worst = 0
@@ -481,11 +514,12 @@ function maxDrawdown(equity: Array<{ v: number }>): number {
   return worst
 }
 
-export async function getCompetitionLeaderboard(): Promise<{
+export async function getCompetitionLeaderboard(owner = "platform"): Promise<{
   generatedAt: string
   seats: CompetitionSeatView[]
 }> {
   const seats = await prisma.strategyCompetitionSeat.findMany({
+    where: { owner_address: owner.toLowerCase() },
     orderBy: { created_at: "asc" },
   })
 
@@ -587,8 +621,9 @@ export async function getCompetitionLeaderboard(): Promise<{
 
 export async function promoteCompetitionSeat(
   seatId: string,
+  owner: string,
 ): Promise<CompetitionSeatView> {
-  const leaderboard = await getCompetitionLeaderboard()
+  const leaderboard = await getCompetitionLeaderboard(owner)
   const seat = leaderboard.seats.find((item) => item.id === seatId)
   if (!seat) throw new Error("Competition seat not found")
   if (seat.promotionStatus === "promoted") return seat
@@ -607,6 +642,30 @@ export async function promoteCompetitionSeat(
     data: { status: "screened" },
   })
 
-  const refreshed = await getCompetitionLeaderboard()
+  const refreshed = await getCompetitionLeaderboard(owner)
   return refreshed.seats.find((item) => item.id === seatId)!
+}
+
+export async function setCompetitionSeatPaused(
+  owner: string,
+  slug: string,
+  paused: boolean,
+): Promise<CompetitionSeatView> {
+  const scope = owner.toLowerCase()
+  const seat = await prisma.strategyCompetitionSeat.findFirst({
+    where: { owner_address: scope, name: slug },
+    select: { id: true, deployment_id: true },
+  })
+  if (!seat) throw new Error("Competition seat not found")
+  const next = paused ? "paused" : "active"
+  await prisma.strategyCompetitionSeat.update({
+    where: { id: seat.id },
+    data: { status: next },
+  })
+  await prisma.strategyDeployment.updateMany({
+    where: { id: seat.deployment_id },
+    data: { status: next },
+  })
+  const refreshed = await getCompetitionLeaderboard(scope)
+  return refreshed.seats.find((item) => item.id === seat.id)!
 }
