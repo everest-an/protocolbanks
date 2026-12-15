@@ -12,6 +12,7 @@ import {
   Radar,
   ShieldCheck,
   Sparkles,
+  Trophy,
 } from "lucide-react"
 import { toast } from "sonner"
 import { useUnifiedWallet } from "@/hooks/use-unified-wallet"
@@ -45,6 +46,7 @@ import {
 } from "@/components/ui/dialog"
 import { TraderWatch } from "@/components/trader-watch"
 import { RegimePanel } from "@/components/regime-panel"
+import { CompetitionPanel } from "@/components/competition-panel"
 import {
   Select,
   SelectContent,
@@ -94,6 +96,7 @@ const fmtUsd = (value: number, digits = 2) =>
 
 function sourceIcon(sourceType: StrategyCandidateView["sourceType"]) {
   if (sourceType === "github") return <Github className="h-3.5 w-3.5" />
+  if (sourceType === "competition") return <Trophy className="h-3.5 w-3.5" />
   return <Link2 className="h-3.5 w-3.5" />
 }
 
@@ -641,6 +644,8 @@ export default function StrategyLabPage() {
           )}
         </GlassCardContent>
       </GlassCard>
+
+      <CompetitionPanel />
 
       <TraderWatch />
 

@@ -85,6 +85,10 @@
     {
       "path": "/api/cron/strategy-validation-1h",
       "schedule": "50 4 * * *"
+    },
+    {
+      "path": "/api/cron/strategy-competition",
+      "schedule": "5 5 * * *"
     }
   ]
 }

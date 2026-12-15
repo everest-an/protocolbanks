@@ -1,4 +1,10 @@
-export type StrategySourceType = "github" | "manual" | "x" | "curated" | "trader"
+export type StrategySourceType =
+  | "github"
+  | "manual"
+  | "x"
+  | "curated"
+  | "trader"
+  | "competition"
 export type StrategyType = "code" | "logic"
 export type StrategyStatus =
   | "discovered"

@@ -139,6 +139,7 @@ export async function callOpenRouter(params: {
   messages: OpenRouterMessage[]
   maxTokens: number
   temperature?: number
+  reasoning?: { effort?: "low" | "medium" | "high"; exclude?: boolean }
 }): Promise<OpenRouterResult> {
   const apiKey = process.env.OPENROUTER_API_KEY
   if (!apiKey) {
@@ -162,6 +163,7 @@ export async function callOpenRouter(params: {
         messages: params.messages,
         max_tokens: params.maxTokens,
         temperature: params.temperature ?? 0.2,
+        ...(params.reasoning ? { reasoning: params.reasoning } : {}),
       }),
     })
 

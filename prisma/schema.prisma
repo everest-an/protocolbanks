@@ -2376,6 +2376,33 @@ model StrategyRegimeConfig {
   @@map("strategy_regime_config")
 }
 
+/// One paper-only seat in the multi-agent / multi-model competition. Each seat
+/// owns a deterministic paper wallet and an active StrategyDeployment, so the
+/// existing paper cron can tick it independently.
+model StrategyCompetitionSeat {
+  id               String   @id @default(uuid())
+  name             String   @unique
+  provider         String
+  model            String
+  family           String
+  params           Json
+  rationale        String?
+  wallet_address   String   @unique
+  candidate_id     String
+  deployment_id    String
+  budget_usd       Float    @default(500)
+  status           String   @default("active") // active | paused | retired
+  promotion_status String   @default("none") // none | eligible | promoted
+  proposal_source  String   @default("llm") // llm | rule | fallback
+  last_error       String?
+  last_proposed_at DateTime @default(now())
+  created_at       DateTime @default(now())
+  updated_at       DateTime @updatedAt
+
+  @@index([status, created_at])
+  @@map("strategy_competition_seats")
+}
+
 /// Public Hyperliquid address being watched. No tenant data; no identity.
 model TrackedTrader {
   id         String   @id @default(uuid())

@@ -47,6 +47,7 @@ const nextConfig = {
         tls: false,
         dns: false,
         fs: false,
+        'util/types': false,
       };
     }
     return config;
