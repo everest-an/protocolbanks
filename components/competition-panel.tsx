@@ -282,9 +282,9 @@ export function CompetitionPanel() {
         )}
         {board && (
           <p className="mt-3 text-[11px] text-muted-foreground">
-            Snapshot {new Date(board.generatedAt).toLocaleString()} · 7 seats · paper
-            accounts only. Promotion marks the seat for live review; it does not open a
-            live order.
+            Snapshot {new Date(board.generatedAt).toLocaleString()} · {seats.length} seats ·
+            paper accounts only. Promotion marks the seat for live review; it does not
+            open a live order.
           </p>
         )}
       </GlassCardContent>
