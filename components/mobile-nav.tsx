@@ -15,8 +15,9 @@ import {
 import { cn } from "@/lib/utils"
 import {
   tradingItems,
-  overviewItems,
+  aiCardItems,
   businessItems,
+  accountItems,
   type ProductItem,
 } from "@/lib/products-config"
 
@@ -31,8 +32,9 @@ const coreNav = [
 // 产品分组（用于抽屉）
 const productSections = [
   { title: "Trading", items: tradingItems },
-  { title: "Overview", items: overviewItems },
+  { title: "AI & Card", items: aiCardItems },
   { title: "Business", items: businessItems },
+  { title: "Account", items: accountItems },
 ]
 
 function ProductSection({
@@ -46,6 +48,11 @@ function ProductSection({
   pathname: string
   onNavigate: () => void
 }) {
+  const activeHref = [...items]
+    .sort((a, b) => b.href.length - a.href.length)
+    .find((item) => pathname === item.href || (pathname.startsWith(item.href + "/") && item.href !== "/"))
+    ?.href
+
   return (
     <div className="mb-5">
       <h3 className="mb-2 px-1 text-[11px] font-semibold uppercase text-muted-foreground/60 tracking-[0.1em]">
@@ -53,9 +60,7 @@ function ProductSection({
       </h3>
       <div className="grid grid-cols-3 gap-2">
         {items.map((item) => {
-          const isActive =
-            pathname === item.href ||
-            (pathname.startsWith(item.href) && item.href !== "/")
+          const isActive = activeHref === item.href
           const Icon = item.icon
           return (
             <Link
