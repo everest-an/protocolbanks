@@ -3,6 +3,39 @@
 **Status:** simulated/backtest only. Not validated; paper watchlist only.
 Research date: 2026-12-19.
 
+## Correction (2026-12-19)
+
+The first quick Python probe used a simplified proxy for momentum and mean
+reversion: a 24h raw-return z-score over 168h for momentum, and a price
+z-score vs the 24h mean for mean reversion. That is **not** the runtime
+definition. The runtime (`lib/trading/strategies.ts`, `backtest.ts`) uses:
+
+`momentumZ = mean(hourly log/simple returns) * sqrt(n) / std(returns)` over the
+lookback (clamped to [-3, 3]); momentum combines `0.6 * (z/2) + 0.4 *
+fundingScore`; mean reversion fades that same `momentumZ`; entries/exits use
+TP/SL and next-bar-open fills.
+
+A corrected quick probe on the same cached data (still daily rebalance, no
+TP/SL/exit state machine, no walk-forward yet) gives:
+
+| Corrected signal probe | Return | Max DD | Sharpe |
+|---|---:|---:|---:|
+| `momentumZ + funding` (entry 0.45) | **+8.37%** | 9.02% | 1.05 |
+| `mean_reversion` using momentumZ (1.5) | -9.19% | 19.87% | -1.08 |
+| RSI6 30/70 reversion | -10.52% | 29.17% | -0.89 |
+| RSI6/12 30/70+40/60 reversion | -7.22% | 25.00% | -0.59 |
+| MACD(12,26,9) trend | -9.23% | 29.68% | -0.42 |
+| EMA20/50 trend | -18.78% | 32.13% | -0.76 |
+| RSI6 + MACD combo | **+8.74%** | 12.12% | 1.21 |
+
+The earlier `momentum_follow_0.8` / `mean_reversion_1.2` rows below are kept
+only as a record of the flawed v1 approximation; do not treat them as evidence
+against the actual runtime strategies. RSI/MACD are not yet implemented in the
+runtime and the corrected probe is still not a walk-forward validation. The
+actual runtime `backtestBars` same-venue check on Hyperliquid 180d still showed
+negative returns for both mean-reversion and momentum+funding, so the live
+verdict remains: paper only, no live switch.
+
 ## Data & setup
 
 - Gate.io USDT perpetuals: BTC / ETH / SOL, 1h candles + `contract_stats`
