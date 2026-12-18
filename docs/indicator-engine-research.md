@@ -52,3 +52,36 @@ SL 2%; funding included.
 - Next research should focus on lower-turnover variants, regime filters,
   multi-timeframe confirmation and longer walk-forward windows — not adding
   more indicators blindly.
+
+## Follow-up: RSI filter on momentum (Gate 730d 2h + 400d 1h)
+
+Added `momentum_filtered` indicator mode: primary momentumZ + funding score,
+with RSI(6) obstruction filter (`rsi < overbought` for longs, `rsi > oversold`
+for shorts), optional MACD confirmation, and optional volume/ATR filters.
+
+### Full sample
+
+| Variant | 730d 2h return / DD / Sharpe / trades | 400d 1h return / DD / Sharpe / trades |
+|---|---|---|
+| rules-momentum | -38.69% / 46.40% / -1.71 / 580 | -10.08% / 27.79% / -0.28 / 532 |
+| momentum+funding | -30.26% / 40.03% / -1.18 / 688 | -23.44% / 41.18% / -0.82 / 624 |
+| rules-mean-reversion | -33.96% / 48.96% / -1.17 / 758 | -53.17% / 57.49% / -2.45 / 712 |
+| mom-filter-rsi-0.45 | -18.69% / 28.34% / -1.14 / 325 | -6.33% / 19.08% / -0.28 / 331 |
+| mom-filter-rsi-macd-0.45 | -13.10% / 21.56% / -1.19 / 282 | -18.33% / 21.93% / -1.73 / 288 |
+| **mom-filter-rsi-0.6** | **+0.37% / 8.54% / 0.13 / 71** | **+5.51% / 6.25% / 0.46 / 88** |
+| mom-filter-rsi-vol-atr | -16.02% / 27.36% / -1.02 / 297 | -4.51% / 17.21% / -0.19 / 307 |
+
+### Strict walk-forward
+
+- **730d 2h** (train 90d / test 30d / step 30d): OOS **-35.83%**,
+  max DD 38.04%, positive folds **5/15**; picks `mom-filter-rsi-0.6` 8 times,
+  `rules-mean-reversion` 3, `mom-filter-rsi-vol-atr` 3, `rules-momentum` 1.
+- **400d 1h** (train 60d / test 30d / step 30d): OOS **-8.86%**,
+  max DD 14.38%, positive folds **6/9**; picks `mom-filter-rsi-0.6` 5 times,
+  `momentum+funding` 2, others 1 each.
+
+**Verdict:** RSI filtering materially reduces drawdown and turnover versus raw
+momentum (730d 2h DD 46% -> 8.5%, trades 580 -> 71; 400d 1h DD 28% -> 6.3%,
+trades 532 -> 88), and `mom-filter-rsi-0.6` is the best candidate so far — but
+walk-forward OOS is still negative and Sharpe is below the validation gate.
+Paper-only watchlist; no live switch.

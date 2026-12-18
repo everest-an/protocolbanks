@@ -28,7 +28,9 @@ export interface StrategyParams {
   /** Cross-sectional ranking direction; defaults to momentum. */
   crossSectionalMode?: "momentum" | "mean_reversion"
   /** Indicator family configuration (RSI / MACD / EMA / ATR / volume filters). */
-  indicatorMode?: "rsi_reversion" | "macd_trend" | "ema_trend" | "rsi_macd_combo"
+  indicatorMode?: "rsi_reversion" | "macd_trend" | "ema_trend" | "rsi_macd_combo" | "momentum_filtered"
+  /** Require MACD/signal agreement for momentum_filtered entries/exits. */
+  requireMacd?: boolean
   rsiPeriod?: number
   rsiOversold?: number
   rsiOverbought?: number
@@ -312,6 +314,7 @@ function passesIndicatorFilters(params: StrategyParams, index: number, bar: Mark
 
 function indicatorSignalFor(
   params: StrategyParams,
+  closes: number[],
   index: number,
   bar: MarketBar,
   ctx: IndicatorContext,
@@ -323,6 +326,21 @@ function indicatorSignalFor(
   const signal = ctx.macdSignal[index]
   const fast = ctx.emaFast[index]
   const slow = ctx.emaSlow[index]
+
+  if (mode === "momentum_filtered") {
+    const z = momentumZ(closes, params.lookback)
+    const fw = params.fundingWeight ?? 0.4
+    const score = (1 - fw) * Math.max(-1, Math.min(1, z / 2)) + fw * fundingScore(bar.funding)
+    const overbought = params.rsiOverbought ?? 70
+    const oversold = params.rsiOversold ?? 30
+    const macdLongOk = !params.requireMacd || (Number.isFinite(macd) && Number.isFinite(signal) && macd > signal)
+    const macdShortOk = !params.requireMacd || (Number.isFinite(macd) && Number.isFinite(signal) && macd < signal)
+    const longOk = Number.isFinite(rsi) && rsi < overbought && macdLongOk
+    const shortOk = Number.isFinite(rsi) && rsi > oversold && macdShortOk
+    if (score >= params.entry && longOk) return 1
+    if (score <= -params.entry && shortOk) return -1
+    return 0
+  }
 
   if (mode === "rsi_reversion") {
     if (!Number.isFinite(rsi)) return 0
@@ -355,7 +373,9 @@ function indicatorSignalFor(
 
 function indicatorExitSignal(
   params: StrategyParams,
+  closes: number[],
   index: number,
+  bar: MarketBar,
   ctx: IndicatorContext,
   side: 1 | -1,
 ): boolean {
@@ -363,6 +383,17 @@ function indicatorExitSignal(
   const rsi = ctx.rsi[index]
   const macd = ctx.macd[index]
   const signal = ctx.macdSignal[index]
+  if (mode === "momentum_filtered") {
+    const z = momentumZ(closes, params.lookback)
+    const fw = params.fundingWeight ?? 0.4
+    const score = (1 - fw) * Math.max(-1, Math.min(1, z / 2)) + fw * fundingScore(bar.funding)
+    if (Math.abs(score) < params.exit) return true
+    if (params.requireMacd && Number.isFinite(macd) && Number.isFinite(signal)) {
+      if (side === 1 && macd < signal) return true
+      if (side === -1 && macd > signal) return true
+    }
+    return false
+  }
   if (mode === "rsi_reversion") {
     if (!Number.isFinite(rsi)) return true
     const mid = params.rsiExit ?? 50
@@ -398,7 +429,7 @@ function signalFor(
   indicatorContext?: IndicatorContext,
 ): number {
   if (family === "indicator") {
-    return indicatorContext ? indicatorSignalFor(params, index, bar, indicatorContext) : 0
+    return indicatorContext ? indicatorSignalFor(params, closes, index, bar, indicatorContext) : 0
   }
   if (family === "trend") {
     const spread = trendSpread(closes, index, params.lookback)
@@ -446,7 +477,7 @@ function exitSignal(
   side: 1 | -1 = 1,
 ): boolean {
   if (family === "indicator") {
-    return indicatorContext ? indicatorExitSignal(params, index, indicatorContext, side) : false
+    return indicatorContext ? indicatorExitSignal(params, closes, index, bar, indicatorContext, side) : false
   }
   if (family === "funding_carry") return Math.abs(bar.funding) < params.exit
   if (family === "trend") {
