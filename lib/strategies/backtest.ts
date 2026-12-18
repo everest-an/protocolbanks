@@ -1,4 +1,5 @@
 import { momentumZ } from "@/lib/trading/strategies"
+import { atrSeries, emaSeries, macdSeries, rsiSeries, volumeZSeries } from "@/lib/trading/indicators"
 import type { MarketBar, MarketSeries } from "./market-data"
 
 export type StrategyFamily =
@@ -7,6 +8,7 @@ export type StrategyFamily =
   | "funding_carry"
   | "trend"
   | "breakout"
+  | "indicator"
   | "cross_sectional_momentum"
   | "cross_sectional_mean_reversion"
 
@@ -25,6 +27,21 @@ export interface StrategyParams {
   regimeTrendThresholdPct?: number
   /** Cross-sectional ranking direction; defaults to momentum. */
   crossSectionalMode?: "momentum" | "mean_reversion"
+  /** Indicator family configuration (RSI / MACD / EMA / ATR / volume filters). */
+  indicatorMode?: "rsi_reversion" | "macd_trend" | "ema_trend" | "rsi_macd_combo"
+  rsiPeriod?: number
+  rsiOversold?: number
+  rsiOverbought?: number
+  rsiExit?: number
+  macdFast?: number
+  macdSlow?: number
+  macdSignal?: number
+  emaFast?: number
+  emaSlow?: number
+  atrPeriod?: number
+  atrMaxPct?: number
+  volumePeriod?: number
+  volumeMinZ?: number
 }
 
 export interface StrategyVariant {
@@ -236,13 +253,153 @@ export function chopFilterAllows(
   return Math.abs(trailingReturnPct) < threshold
 }
 
+interface IndicatorContext {
+  rsi: number[]
+  macd: number[]
+  macdSignal: number[]
+  emaFast: number[]
+  emaSlow: number[]
+  atr: number[]
+  volumeZ: number[]
+}
+
+function buildIndicatorContext(bars: MarketBar[], params: StrategyParams): IndicatorContext {
+  const closes = bars.map((bar) => bar.c)
+  const highs = bars.map((bar) => bar.h)
+  const lows = bars.map((bar) => bar.l)
+  const volumes = bars.map((bar) => bar.v)
+  const rsiPeriod = params.rsiPeriod ?? 6
+  const macdFast = params.macdFast ?? 12
+  const macdSlow = params.macdSlow ?? 26
+  const macdSignalPeriod = params.macdSignal ?? 9
+  const emaFastPeriod = params.emaFast ?? 20
+  const emaSlowPeriod = params.emaSlow ?? 50
+  const atrPeriod = params.atrPeriod ?? 14
+  const volumePeriod = params.volumePeriod ?? 20
+  const macd = macdSeries(closes, macdFast, macdSlow, macdSignalPeriod)
+  return {
+    rsi: rsiSeries(closes, rsiPeriod),
+    macd: macd.macd,
+    macdSignal: macd.signal,
+    emaFast: emaSeries(closes, emaFastPeriod),
+    emaSlow: emaSeries(closes, emaSlowPeriod),
+    atr: atrSeries(highs, lows, closes, atrPeriod),
+    volumeZ: volumeZSeries(volumes, volumePeriod),
+  }
+}
+
+function indicatorWarmupBars(params: StrategyParams): number {
+  const rsiPeriod = params.rsiPeriod ?? 6
+  const macdSlow = params.macdSlow ?? 26
+  const macdSignal = params.macdSignal ?? 9
+  const emaSlow = params.emaSlow ?? 50
+  const atrPeriod = params.atrPeriod ?? 14
+  const volumePeriod = params.volumePeriod ?? 20
+  return Math.max(rsiPeriod + 2, macdSlow + macdSignal + 2, emaSlow + 2, atrPeriod + 2, volumePeriod + 2)
+}
+
+function passesIndicatorFilters(params: StrategyParams, index: number, bar: MarketBar, ctx: IndicatorContext): boolean {
+  if (params.volumeMinZ !== undefined) {
+    const vz = ctx.volumeZ[index]
+    if (!Number.isFinite(vz) || vz < params.volumeMinZ) return false
+  }
+  if (params.atrMaxPct !== undefined) {
+    const atr = ctx.atr[index]
+    if (!Number.isFinite(atr) || bar.c <= 0 || (atr / bar.c) * 100 > params.atrMaxPct) return false
+  }
+  return true
+}
+
+function indicatorSignalFor(
+  params: StrategyParams,
+  index: number,
+  bar: MarketBar,
+  ctx: IndicatorContext,
+): number {
+  if (!passesIndicatorFilters(params, index, bar, ctx)) return 0
+  const mode = params.indicatorMode ?? "rsi_macd_combo"
+  const rsi = ctx.rsi[index]
+  const macd = ctx.macd[index]
+  const signal = ctx.macdSignal[index]
+  const fast = ctx.emaFast[index]
+  const slow = ctx.emaSlow[index]
+
+  if (mode === "rsi_reversion") {
+    if (!Number.isFinite(rsi)) return 0
+    if (rsi <= (params.rsiOversold ?? 30)) return 1
+    if (rsi >= (params.rsiOverbought ?? 70)) return -1
+    return 0
+  }
+  if (mode === "macd_trend") {
+    if (!Number.isFinite(macd) || !Number.isFinite(signal)) return 0
+    if (macd > signal && macd > 0) return 1
+    if (macd < signal && macd < 0) return -1
+    return 0
+  }
+  if (mode === "ema_trend") {
+    if (!Number.isFinite(fast) || !Number.isFinite(slow) || slow <= 0) return 0
+    const spread = fast / slow - 1
+    const entry = params.entry > 0 ? params.entry : 0.001
+    if (spread >= entry) return 1
+    if (spread <= -entry) return -1
+    return 0
+  }
+  // rsi_macd_combo: oversold/overbought RSI confirmed by MACD direction
+  if (!Number.isFinite(rsi) || !Number.isFinite(macd) || !Number.isFinite(signal)) return 0
+  const oversold = params.rsiOversold ?? 45
+  const overbought = params.rsiOverbought ?? 55
+  if (rsi <= oversold && macd > signal) return 1
+  if (rsi >= overbought && macd < signal) return -1
+  return 0
+}
+
+function indicatorExitSignal(
+  params: StrategyParams,
+  index: number,
+  ctx: IndicatorContext,
+  side: 1 | -1,
+): boolean {
+  const mode = params.indicatorMode ?? "rsi_macd_combo"
+  const rsi = ctx.rsi[index]
+  const macd = ctx.macd[index]
+  const signal = ctx.macdSignal[index]
+  if (mode === "rsi_reversion") {
+    if (!Number.isFinite(rsi)) return true
+    const mid = params.rsiExit ?? 50
+    return side === 1 ? rsi >= mid : rsi <= mid
+  }
+  if (mode === "macd_trend") {
+    if (!Number.isFinite(macd) || !Number.isFinite(signal)) return false
+    return side === 1 ? macd < signal : macd > signal
+  }
+  if (mode === "ema_trend") {
+    const fast = ctx.emaFast[index]
+    const slow = ctx.emaSlow[index]
+    if (!Number.isFinite(fast) || !Number.isFinite(slow) || slow <= 0) return false
+    const spread = fast / slow - 1
+    const exit = params.exit >= 0 ? params.exit : 0
+    return side === 1 ? spread <= exit : spread >= -exit
+  }
+  if (!Number.isFinite(rsi) || !Number.isFinite(macd) || !Number.isFinite(signal)) return false
+  const mid = params.rsiExit ?? 50
+  // Long exits when RSI returns above midline or MACD rolls below signal;
+  // short exits on the opposite conditions.
+  return side === 1
+    ? rsi >= mid || macd < signal
+    : rsi <= mid || macd > signal
+}
+
 function signalFor(
   family: StrategyFamily,
   params: StrategyParams,
   closes: number[],
   index: number,
   bar: MarketBar,
+  indicatorContext?: IndicatorContext,
 ): number {
+  if (family === "indicator") {
+    return indicatorContext ? indicatorSignalFor(params, index, bar, indicatorContext) : 0
+  }
   if (family === "trend") {
     const spread = trendSpread(closes, index, params.lookback)
     if (spread === null) return 0
@@ -285,7 +442,12 @@ function exitSignal(
   closes: number[],
   index: number,
   bar: MarketBar,
+  indicatorContext?: IndicatorContext,
+  side: 1 | -1 = 1,
 ): boolean {
+  if (family === "indicator") {
+    return indicatorContext ? indicatorExitSignal(params, index, indicatorContext, side) : false
+  }
   if (family === "funding_carry") return Math.abs(bar.funding) < params.exit
   if (family === "trend") {
     const spread = trendSpread(closes, index, params.lookback)
@@ -332,8 +494,10 @@ export function backtestBars(
   params: StrategyParams,
   options: BacktestOptions = {},
 ): BacktestResult {
+  const indicatorContext = family === "indicator" ? buildIndicatorContext(bars, params) : undefined
+  const requiredIndicatorBars = family === "indicator" ? indicatorWarmupBars(params) : 0
   const startIndex = Math.min(
-    Math.max(params.lookback + 2, Math.floor(options.warmupBars ?? 0)),
+    Math.max(params.lookback + 2, requiredIndicatorBars, Math.floor(options.warmupBars ?? 0)),
     Math.max(0, bars.length - 1),
   )
   let equity = INITIAL_EQUITY
@@ -416,7 +580,10 @@ export function backtestBars(
         exitPx = takePx
       }
 
-      if (exitPx === null && exitSignal(family, params, closes, i, bar)) {
+      if (
+        exitPx === null &&
+        exitSignal(family, params, closes, i, bar, indicatorContext, position.side)
+      ) {
         exitPx = bar.c
       }
 
@@ -424,7 +591,7 @@ export function backtestBars(
     }
 
     if (!position && !pendingSide) {
-      const side = signalFor(family, params, closes, i, bar)
+      const side = signalFor(family, params, closes, i, bar, indicatorContext)
       if (side !== 0) pendingSide = side as 1 | -1
     }
 
