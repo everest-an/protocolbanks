@@ -187,7 +187,6 @@ function metrics(retsByCoin, start = WARMUP, end = times.length - 1) {
   let equity = 100
   let peak = 100
   let worst = 0
-  let totalTurnover = 0
   const pr = new Array(hours).fill(0)
   for (const coin of COINS) {
     const r = retsByCoin[coin]
