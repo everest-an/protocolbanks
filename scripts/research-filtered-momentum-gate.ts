@@ -33,24 +33,34 @@ const VARIANTS: Variant[] = [
     params: { lookback: 24, entry: 1.5, exit: 0.3, takeProfitPct: 0.03, stopLossPct: 0.02 },
   },
   {
-    name: "mom-filter-rsi-0.45",
-    family: "indicator",
-    params: { lookback: 24, entry: 0.45, exit: 0.2, fundingWeight: 0.4, takeProfitPct: 0.03, stopLossPct: 0.02, indicatorMode: "momentum_filtered", rsiPeriod: 6, rsiOversold: 30, rsiOverbought: 70 },
-  },
-  {
-    name: "mom-filter-rsi-macd-0.45",
-    family: "indicator",
-    params: { lookback: 24, entry: 0.45, exit: 0.2, fundingWeight: 0.4, takeProfitPct: 0.03, stopLossPct: 0.02, indicatorMode: "momentum_filtered", rsiPeriod: 6, rsiOversold: 30, rsiOverbought: 70, requireMacd: true },
-  },
-  {
     name: "mom-filter-rsi-0.6",
     family: "indicator",
     params: { lookback: 24, entry: 0.6, exit: 0.2, fundingWeight: 0.4, takeProfitPct: 0.03, stopLossPct: 0.02, indicatorMode: "momentum_filtered", rsiPeriod: 6, rsiOversold: 30, rsiOverbought: 70 },
   },
   {
-    name: "mom-filter-rsi-vol-atr",
+    name: "mom-filter-rsi-0.8",
     family: "indicator",
-    params: { lookback: 24, entry: 0.45, exit: 0.2, fundingWeight: 0.4, takeProfitPct: 0.03, stopLossPct: 0.02, indicatorMode: "momentum_filtered", rsiPeriod: 6, rsiOversold: 30, rsiOverbought: 70, volumePeriod: 20, volumeMinZ: -1, atrPeriod: 14, atrMaxPct: 5 },
+    params: { lookback: 24, entry: 0.8, exit: 0.3, fundingWeight: 0.4, takeProfitPct: 0.03, stopLossPct: 0.02, indicatorMode: "momentum_filtered", rsiPeriod: 6, rsiOversold: 30, rsiOverbought: 70 },
+  },
+  {
+    name: "mom-filter-rsi-macd-0.6",
+    family: "indicator",
+    params: { lookback: 24, entry: 0.6, exit: 0.2, fundingWeight: 0.4, takeProfitPct: 0.03, stopLossPct: 0.02, indicatorMode: "momentum_filtered", rsiPeriod: 6, rsiOversold: 30, rsiOverbought: 70, requireMacd: true },
+  },
+  {
+    name: "mom-filter-rsi-0.6-trend",
+    family: "indicator",
+    params: { lookback: 24, entry: 0.6, exit: 0.2, fundingWeight: 0.4, takeProfitPct: 0.03, stopLossPct: 0.02, indicatorMode: "momentum_filtered", rsiPeriod: 6, rsiOversold: 30, rsiOverbought: 70, useTrendFilter: true, emaFast: 20, emaSlow: 100 },
+  },
+  {
+    name: "mom-filter-rsi-0.6-trend-va",
+    family: "indicator",
+    params: { lookback: 24, entry: 0.6, exit: 0.2, fundingWeight: 0.4, takeProfitPct: 0.03, stopLossPct: 0.02, indicatorMode: "momentum_filtered", rsiPeriod: 6, rsiOversold: 30, rsiOverbought: 70, useTrendFilter: true, emaFast: 20, emaSlow: 100, volumePeriod: 20, volumeMinZ: -1, atrPeriod: 14, atrMaxPct: 5 },
+  },
+  {
+    name: "mom-filter-rsi-0.8-trend-cd",
+    family: "indicator",
+    params: { lookback: 24, entry: 0.8, exit: 0.3, fundingWeight: 0.4, takeProfitPct: 0.03, stopLossPct: 0.02, indicatorMode: "momentum_filtered", rsiPeriod: 6, rsiOversold: 30, rsiOverbought: 70, useTrendFilter: true, emaFast: 20, emaSlow: 100, cooldownBars: 24 },
   },
 ]
 

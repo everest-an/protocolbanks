@@ -85,3 +85,30 @@ momentum (730d 2h DD 46% -> 8.5%, trades 580 -> 71; 400d 1h DD 28% -> 6.3%,
 trades 532 -> 88), and `mom-filter-rsi-0.6` is the best candidate so far — but
 walk-forward OOS is still negative and Sharpe is below the validation gate.
 Paper-only watchlist; no live switch.
+
+## Follow-up 2: trend filter / cooldown / higher entry (Gate 730d 2h + 400d 1h)
+
+Added optional `useTrendFilter` (EMA20 > EMA100 for longs, inverse for shorts),
+`cooldownBars` after exit, and tested higher entry (0.8) plus tighter filters:
+
+| Variant | 730d 2h full | 400d 1h full |
+|---|---|---|
+| mom-filter-rsi-0.6 | +0.37% / DD 8.54 / 0.13 / 71 trades | +5.51% / DD 6.25 / 0.46 / 88 trades |
+| mom-filter-rsi-0.8 | 0% / 0 trades (too strict) | 0% / 0 trades |
+| mom-filter-rsi-macd-0.6 | -2.04% / DD 8.09 / -0.28 / 62 | -2.77% / DD 6.03 / -0.57 / 72 |
+| **mom-filter-rsi-0.6-trend** | **+1.20% / DD 8.93 / 0.24 / 61** | **+4.85% / DD 6.63 / 0.40 / 81** |
+| mom-filter-rsi-0.6-trend-va | -1.45% / DD 8.75 / -0.10 / 54 | +3.28% / DD 6.71 / 0.28 / 67 |
+| mom-filter-rsi-0.8-trend-cd | 0% / 0 trades | 0% / 0 trades |
+
+Walk-forward with these added variants:
+
+- **730d 2h**: OOS **-17.28%** (improved from -35.83%), max DD 18.38%,
+  positive folds **5/15**; selections split across 6 variants.
+- **400d 1h**: OOS **-6.33%** (improved from -8.86%), max DD 9.88%,
+  positive folds **4/9**.
+
+The trend filter slightly improves `mom-filter-rsi-0.6` (Sharpe 0.13 -> 0.24
+on 2h, 0.46 -> 0.40 on 1h mix; DD similar) and reduces OOS loss, but OOS is
+still negative and below validation gate. Entry 0.8 is too strict (0 trades).
+Keep `mom-filter-rsi-0.6` / `mom-filter-rsi-0.6-trend` in paper watchlist only;
+no live switch.

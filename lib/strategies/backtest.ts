@@ -31,6 +31,10 @@ export interface StrategyParams {
   indicatorMode?: "rsi_reversion" | "macd_trend" | "ema_trend" | "rsi_macd_combo" | "momentum_filtered"
   /** Require MACD/signal agreement for momentum_filtered entries/exits. */
   requireMacd?: boolean
+  /** Require fast EMA above/below slow EMA for momentum_filtered entries. */
+  useTrendFilter?: boolean
+  /** Bars to wait after an exit before allowing the next entry. */
+  cooldownBars?: number
   rsiPeriod?: number
   rsiOversold?: number
   rsiOverbought?: number
@@ -335,8 +339,10 @@ function indicatorSignalFor(
     const oversold = params.rsiOversold ?? 30
     const macdLongOk = !params.requireMacd || (Number.isFinite(macd) && Number.isFinite(signal) && macd > signal)
     const macdShortOk = !params.requireMacd || (Number.isFinite(macd) && Number.isFinite(signal) && macd < signal)
-    const longOk = Number.isFinite(rsi) && rsi < overbought && macdLongOk
-    const shortOk = Number.isFinite(rsi) && rsi > oversold && macdShortOk
+    const trendLongOk = !params.useTrendFilter || (Number.isFinite(fast) && Number.isFinite(slow) && fast > slow)
+    const trendShortOk = !params.useTrendFilter || (Number.isFinite(fast) && Number.isFinite(slow) && fast < slow)
+    const longOk = Number.isFinite(rsi) && rsi < overbought && macdLongOk && trendLongOk
+    const shortOk = Number.isFinite(rsi) && rsi > oversold && macdShortOk && trendShortOk
     if (score >= params.entry && longOk) return 1
     if (score <= -params.entry && shortOk) return -1
     return 0
@@ -538,6 +544,7 @@ export function backtestBars(
   let pendingSide: 1 | -1 | null = null
   let feesUsd = 0
   let fundingUsd = 0
+  let lastExitIndex = -Infinity
   const tradeReturns: number[] = []
   const equityCurve: number[] = [equity]
   const metricsStart = Math.max(0, Math.floor(options.metricsStartIndex ?? 0))
@@ -550,7 +557,7 @@ export function backtestBars(
     if (drawdown > worstDrawdown) worstDrawdown = drawdown
   }
 
-  const closePosition = (rawExitPx: number) => {
+  const closePosition = (rawExitPx: number, exitIndex = -1) => {
     if (!position) return
     const exitPx =
       position.side === 1
@@ -565,6 +572,7 @@ export function backtestBars(
     markEquity(equity + pnl - fee)
     tradeReturns.push(pnl - fee)
     position = null
+    lastExitIndex = exitIndex
   }
 
   for (let i = 0; i < bars.length; i += 1) {
@@ -618,10 +626,11 @@ export function backtestBars(
         exitPx = bar.c
       }
 
-      if (exitPx !== null) closePosition(exitPx)
+      if (exitPx !== null) closePosition(exitPx, i)
     }
 
-    if (!position && !pendingSide) {
+    const cooldown = params.cooldownBars ?? 0
+    if (!position && !pendingSide && i - lastExitIndex >= cooldown) {
       const side = signalFor(family, params, closes, i, bar, indicatorContext)
       if (side !== 0) pendingSide = side as 1 | -1
     }
@@ -629,7 +638,7 @@ export function backtestBars(
     equityCurve.push(equity)
   }
 
-  if (position) closePosition(bars[bars.length - 1]?.c ?? 0)
+  if (position) closePosition(bars[bars.length - 1]?.c ?? 0, bars.length - 1)
   if (equityCurve.length === 0) equityCurve.push(equity)
 
   const first = bars[startIndex]?.c ?? 0
