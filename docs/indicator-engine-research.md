@@ -112,3 +112,23 @@ on 2h, 0.46 -> 0.40 on 1h mix; DD similar) and reduces OOS loss, but OOS is
 still negative and below validation gate. Entry 0.8 is too strict (0 trades).
 Keep `mom-filter-rsi-0.6` / `mom-filter-rsi-0.6-trend` in paper watchlist only;
 no live switch.
+
+## Other existing engine families (Hyperliquid 1h, 180d, proper engine)
+
+Quick check of non-indicator families (same 30d warmup, average BTC/ETH/SOL):
+
+| Variant | Return | Max DD | Sharpe | Trades |
+|---|---:|---:|---:|---:|
+| funding-carry 0.00002 | -7.58% | 9.53% | -1.45 | 72 |
+| funding-carry 0.00001 | -39.86% | 42.18% | -2.55 | 1082 |
+| trend-24 entry 0.002 | -51.50% | 55.98% | -3.18 | 877 |
+| trend-24 entry 0.005 | -36.67% | 46.32% | -2.03 | 686 |
+| breakout-24 | -52.04% | 53.10% | -5.84 | 1171 |
+| breakout-48 | -38.56% | 40.61% | -4.36 | 754 |
+
+All are negative after fees/slippage/funding; perp-only funding carry is not the
+same as institutional delta-neutral spot+perp basis. Next research candidates
+are liquidation-cascade fade (using Gate liquidation fields already cached),
+delta-neutral spot+perp basis paper simulation, and positioning-aware
+cross-sectional relative value; HFT/market making is out of scope for our
+infrastructure.
