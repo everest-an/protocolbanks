@@ -117,3 +117,9 @@ Monthly returns:
 Add a data adapter for Gate `contract_stats` + a paper-only `positioning_fade`
 strategy/seat, then run at least 7–30 days of live paper forward testing before
 considering the promotion gate. Keep auto-live off.
+
+## Follow-up
+
+See [positioning signals walk-forward](positioning-signals-walkforward.md) for
+the simulated comparison against momentum / mean-reversion / taker-flow /
+top-LSR signals and the strict walk-forward watchlist verdict.
