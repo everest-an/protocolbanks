@@ -217,3 +217,20 @@ slippage); spot/perp basis PnL + funding included.
 Funding collected was positive but taker/entry-exit costs ate it; basis PnL was
 small. Delta-neutral basis is only viable with maker/low fees, scale, and
 careful rebalancing; not a live candidate at our current size.
+
+## Execution-cost model + stress sensitivity (2026-12-19)
+
+`backtestBars` options now support `feeRate`, `slippageRate` and
+`impactBpsPerPctVolume` (linear market impact per 1% of hourly bar volume,
+capped at 5%). Defaults preserve old baselines.
+
+Hyperliquid 1h 180d cost stress (post 30d warmup):
+
+| Strategy | Base | 2x cost | 3x cost | Base + 10bp/%vol impact |
+|---|---:|---:|---:|---:|
+| mom-filter-rsi-0.6-trend | -1.68% / DD 10.57 / -0.28 | -7.16% / 13.16 / -1.09 | -12.17% / 16.03 / -1.84 | -1.96% / 10.68 / -0.32 |
+| rules-momentum | -8.57% / DD 20.56 / -0.66 | -19.90% / 27.19 / -1.73 | -32.74% / 36.22 / -3.17 | -9.08% / 20.79 / -0.70 |
+
+Fee sensitivity is high; market impact is small at the $10k notional test size
+against Hyperliquid majors. Any candidate needs to remain positive under 2x
+costs; current candidates do not.
