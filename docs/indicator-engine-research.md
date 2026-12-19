@@ -182,3 +182,20 @@ to market on each bar (equity only moves on funding/fees/close), so drawdown
 and Sharpe are distorted for long-held, low-turnover positions. High-turnover
 results are less affected. Liquidation fade is not promoted; fix mark-to-market
 metrics first, then require >=10 trades and higher event thresholds.
+
+## Mark-to-market fix (2026-12-19)
+
+Fixed `backtestBars` to mark open positions to market every bar and only update
+realized equity on funding/fees/close. Re-ran research:
+
+- Liquidation `exit0` variants now show realistic drawdown: e.g.
+  `liq-W168-th1.5-exit0` +106.73% but DD **22.23%**, Sharpe **3.43**, still
+  only **7 trades** full sample; walk-forward OOS +14.41%, max DD 18.77%,
+  6/8 positive — still below trade-count gate and heavily concentrated.
+- Frequent liquidation variants remain negative (-18.7% to -36.1%).
+- Filtered momentum corrected OOS:
+  - 730d 2h: -18.04%, max DD 19.13%, 5/15 positive
+  - 400d 1h: -1.57%, max DD 8.73%, 5/9 positive; full-sample
+    `mom-filter-rsi-0.6` +5.51%, DD 6.91%, Sharpe 0.52, 88 trades
+- RSI/MACD/EMA/trend/breakout/funding-carry families remain negative after
+  corrected metrics; no live switch.
