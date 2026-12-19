@@ -160,3 +160,25 @@ filters and cooldown were tested (see Follow-up 2). Trend confirmation reduced
 OOS losses but did not turn OOS positive. Next overlay to test would be
 vol-targeting / drawdown throttle in position sizing, which is not yet in the
 backtester.
+
+## Liquidation fade in formal engine (Gate cached 171d, backtestBars)
+
+Added `MarketBar.longLiqUsd/shortLiqUsd/openInterestUsd`, family
+`liquidation_fade` (rolling z-score of net long/short liquidation / OI) and
+`scripts/research-liquidation-fade-engine.ts`.
+
+Frequent variant (`exit |z| < 0.3`, TP 5% / SL 3%) is clearly negative
+(-18.7% to -36.1%, 313–605 trades): the quick daily probe's positive result
+did not survive next-bar-open/TP/SL/fee semantics.
+
+Rare variant (`exit = 0`, wide TP/SL 50%) reports large positive returns
+(+28.7% to +106.7%) but only **7 trades across all 3 coins over 150 days**,
+below the 10-trade gate. Walk-forward picks these rare variants and reports
++12.87% OOS / max DD 21.11% / 5/8 positive, but the result is dominated by a
+handful of held positions and is not reliable.
+
+**Critical engine caveat found:** `backtestBars` does not mark open positions
+to market on each bar (equity only moves on funding/fees/close), so drawdown
+and Sharpe are distorted for long-held, low-turnover positions. High-turnover
+results are less affected. Liquidation fade is not promoted; fix mark-to-market
+metrics first, then require >=10 trades and higher event thresholds.

@@ -9,6 +9,7 @@ export type StrategyFamily =
   | "trend"
   | "breakout"
   | "indicator"
+  | "liquidation_fade"
   | "cross_sectional_momentum"
   | "cross_sectional_mean_reversion"
 
@@ -269,6 +270,51 @@ interface IndicatorContext {
   volumeZ: number[]
 }
 
+function buildLiquidationZ(bars: MarketBar[], lookback: number): number[] {
+  const n = bars.length
+  const values = new Array<number>(n).fill(NaN)
+  for (let i = 0; i < n; i += 1) {
+    const longLiq = bars[i].longLiqUsd
+    const shortLiq = bars[i].shortLiqUsd
+    const oi = bars[i].openInterestUsd
+    if (
+      longLiq !== undefined &&
+      shortLiq !== undefined &&
+      oi !== undefined &&
+      Number.isFinite(longLiq) &&
+      Number.isFinite(shortLiq) &&
+      Number.isFinite(oi) &&
+      oi > 0
+    ) {
+      values[i] = (longLiq - shortLiq) / oi
+    }
+  }
+  const out = new Array<number>(n).fill(NaN)
+  const window = Math.max(10, Math.round(lookback))
+  for (let i = window - 1; i < n; i += 1) {
+    let sum = 0
+    let count = 0
+    for (let j = i - window + 1; j <= i; j += 1) {
+      if (Number.isFinite(values[j])) {
+        sum += values[j]
+        count += 1
+      }
+    }
+    if (count < Math.max(5, Math.floor(window * 0.5))) continue
+    const mean = sum / count
+    let variance = 0
+    for (let j = i - window + 1; j <= i; j += 1) {
+      if (Number.isFinite(values[j])) {
+        const d = values[j] - mean
+        variance += d * d
+      }
+    }
+    const sd = Math.sqrt(variance / count)
+    if (sd > 1e-12) out[i] = (values[i] - mean) / sd
+  }
+  return out
+}
+
 function buildIndicatorContext(bars: MarketBar[], params: StrategyParams): IndicatorContext {
   const closes = bars.map((bar) => bar.c)
   const highs = bars.map((bar) => bar.h)
@@ -433,7 +479,15 @@ function signalFor(
   index: number,
   bar: MarketBar,
   indicatorContext?: IndicatorContext,
+  liquidationZ?: number[],
 ): number {
+  if (family === "liquidation_fade") {
+    const z = liquidationZ?.[index]
+    if (z === undefined || !Number.isFinite(z)) return 0
+    if (z >= params.entry) return 1
+    if (z <= -params.entry) return -1
+    return 0
+  }
   if (family === "indicator") {
     return indicatorContext ? indicatorSignalFor(params, closes, index, bar, indicatorContext) : 0
   }
@@ -481,7 +535,13 @@ function exitSignal(
   bar: MarketBar,
   indicatorContext?: IndicatorContext,
   side: 1 | -1 = 1,
+  liquidationZ?: number[],
 ): boolean {
+  if (family === "liquidation_fade") {
+    const z = liquidationZ?.[index]
+    if (z === undefined || !Number.isFinite(z)) return true
+    return Math.abs(z) < params.exit
+  }
   if (family === "indicator") {
     return indicatorContext ? indicatorExitSignal(params, closes, index, bar, indicatorContext, side) : false
   }
@@ -532,6 +592,7 @@ export function backtestBars(
   options: BacktestOptions = {},
 ): BacktestResult {
   const indicatorContext = family === "indicator" ? buildIndicatorContext(bars, params) : undefined
+  const liquidationZ = family === "liquidation_fade" ? buildLiquidationZ(bars, params.lookback) : undefined
   const requiredIndicatorBars = family === "indicator" ? indicatorWarmupBars(params) : 0
   const startIndex = Math.min(
     Math.max(params.lookback + 2, requiredIndicatorBars, Math.floor(options.warmupBars ?? 0)),
@@ -621,7 +682,7 @@ export function backtestBars(
 
       if (
         exitPx === null &&
-        exitSignal(family, params, closes, i, bar, indicatorContext, position.side)
+        exitSignal(family, params, closes, i, bar, indicatorContext, position.side, liquidationZ)
       ) {
         exitPx = bar.c
       }
@@ -631,7 +692,7 @@ export function backtestBars(
 
     const cooldown = params.cooldownBars ?? 0
     if (!position && !pendingSide && i - lastExitIndex >= cooldown) {
-      const side = signalFor(family, params, closes, i, bar, indicatorContext)
+      const side = signalFor(family, params, closes, i, bar, indicatorContext, liquidationZ)
       if (side !== 0) pendingSide = side as 1 | -1
     }
 
