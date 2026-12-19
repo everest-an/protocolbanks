@@ -54,3 +54,12 @@ Store under `.data/paper-forward/YYYY-MM-DD.json`:
   `research-positioning-*`).
 - Hyperliquid 30d BTC/ETH/SOL: 721 hourly bars each, timestamps, OHLC and
   funding all pass; no gaps.
+
+## Daily snapshot runner
+
+`scripts/paper-watchlist-snapshot.ts` tracks `mom-filter-rsi-0.6-trend` and
+`mom-filter-rsi-0.6` forward from `state.json`'s `startDate` using Hyperliquid
+1h bars, writes `.data/paper-forward/YYYY-MM-DD-summary.json` and per-candidate
+snapshots, and evaluates base + 2x cost runs. First snapshot was created on
+2026-12-19 (day 0, no trades yet). A daily 09:05 HKT automation runs it
+(`aut_28c47de54001ED8dSkhN4gR769`).
