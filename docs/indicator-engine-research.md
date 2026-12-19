@@ -132,3 +132,31 @@ are liquidation-cascade fade (using Gate liquidation fields already cached),
 delta-neutral spot+perp basis paper simulation, and positioning-aware
 cross-sectional relative value; HFT/market making is out of scope for our
 infrastructure.
+
+## Exploratory liquidation-cascade fade (Gate cached 171d, quick daily probe)
+
+Signal: `liqNet = (longLiqUsd - shortLiqUsd) / openInterestUsd`, rolling
+z-score over W hours; long when z >= threshold (longs flushed), short when
+z <= -threshold; daily rebalance; costs + funding; only 171 days and **not yet
+in backtestBars** (MarketBar has no liquidation fields).
+
+| Window / threshold | Return | Max DD | Sharpe | Turns | Recent 60d |
+|---|---:|---:|---:|---:|---:|
+| W=168, th=1.0 | +11.33% | 10.70% | 1.74 | 114 | +11.69% |
+| W=168, th=1.5 | +6.67% | 9.26% | 1.24 | 86 | +9.58% |
+| W=168, th=2.0 | +5.98% | 7.04% | 1.28 | 68 | +8.32% |
+| W=336, th=1.0 | +9.08% | 11.06% | 1.43 | 102 | +12.27% |
+| W=336, th=1.5 | +9.44% | 9.14% | 1.65 | 80 | +12.14% |
+| W=336, th=2.0 | +4.78% | 8.37% | 0.98 | 70 | +7.47% |
+
+This is promising and low-turnover, but needs the same strict walk-forward and
+proper engine integration (liquidation fields in MarketBar / Gate feed) before
+any promotion; no live use.
+
+## Regime / volatility overlay
+
+`mom-filter-rsi-0.6-trend` uses EMA20/EMA100 trend confirmation; volume/ATR
+filters and cooldown were tested (see Follow-up 2). Trend confirmation reduced
+OOS losses but did not turn OOS positive. Next overlay to test would be
+vol-targeting / drawdown throttle in position sizing, which is not yet in the
+backtester.
