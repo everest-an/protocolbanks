@@ -598,6 +598,7 @@ export function backtestBars(
     Math.max(params.lookback + 2, requiredIndicatorBars, Math.floor(options.warmupBars ?? 0)),
     Math.max(0, bars.length - 1),
   )
+  let realizedEquity = INITIAL_EQUITY
   let equity = INITIAL_EQUITY
   let peak = equity
   let worstDrawdown = 0
@@ -630,7 +631,7 @@ export function backtestBars(
         : position.notional * (1 - exitPx / position.entryPx)
     const fee = position.notional * FEE_RATE
     feesUsd += fee
-    markEquity(equity + pnl - fee)
+    realizedEquity += pnl - fee
     tradeReturns.push(pnl - fee)
     position = null
     lastExitIndex = exitIndex
@@ -648,10 +649,10 @@ export function backtestBars(
     if (!position && pendingSide) {
       const entryPx =
         pendingSide === 1 ? bar.o * (1 + SLIPPAGE_RATE) : bar.o * (1 - SLIPPAGE_RATE)
-      const notional = equity
+      const notional = realizedEquity
       const fee = notional * FEE_RATE
       feesUsd += fee
-      markEquity(equity - fee)
+      realizedEquity -= fee
       position = { side: pendingSide, entryPx, notional }
       pendingSide = null
     }
@@ -659,7 +660,7 @@ export function backtestBars(
     if (position) {
       const fundingDelta = -position.side * position.notional * bar.funding
       fundingUsd += fundingDelta
-      markEquity(equity + fundingDelta)
+      realizedEquity += fundingDelta
 
       const stopPx =
         position.side === 1
@@ -696,10 +697,25 @@ export function backtestBars(
       if (side !== 0) pendingSide = side as 1 | -1
     }
 
+    // Mark-to-market open positions every bar so drawdown/Sharpe are not
+    // distorted by realized-only accounting on long-held trades.
+    if (position) {
+      const unrealized =
+        position.side === 1
+          ? position.notional * (bar.c / position.entryPx - 1)
+          : position.notional * (1 - bar.c / position.entryPx)
+      markEquity(realizedEquity + unrealized)
+    } else {
+      markEquity(realizedEquity)
+    }
     equityCurve.push(equity)
   }
 
-  if (position) closePosition(bars[bars.length - 1]?.c ?? 0, bars.length - 1)
+  if (position) {
+    closePosition(bars[bars.length - 1]?.c ?? 0, bars.length - 1)
+    markEquity(realizedEquity)
+    if (equityCurve.length > 0) equityCurve[equityCurve.length - 1] = equity
+  }
   if (equityCurve.length === 0) equityCurve.push(equity)
 
   const first = bars[startIndex]?.c ?? 0
