@@ -199,3 +199,21 @@ realized equity on funding/fees/close. Re-ran research:
     `mom-filter-rsi-0.6` +5.51%, DD 6.91%, Sharpe 0.52, 88 trades
 - RSI/MACD/EMA/trend/breakout/funding-carry families remain negative after
   corrected metrics; no live switch.
+
+## Delta-neutral spot+perp basis probe (Gate 171d, not yet formal engine)
+
+Added `scripts/research-basis-carry.py`: long spot / short perp equal notional,
+enter when 24h average annualized funding >= threshold, exit when <=
+threshold/2 or 0; cost assumed 25bp per entry/exit (spot 10bp + perp 5bp +
+slippage); spot/perp basis PnL + funding included.
+
+| Entry / exit threshold | Return | Max DD | Trades | Exposure |
+|---|---:|---:|---:|---:|
+| 5% / 0% | -6.45% | 6.46% | 190 | 0.58 |
+| 10% / 0% | -1.37% | 1.37% | 44 | 0.14 |
+| 10% / 5% | -1.71% | 1.71% | 48 | 0.07 |
+| 15% / 0% | 0% (no entries) | 0% | 0 | 0 |
+
+Funding collected was positive but taker/entry-exit costs ate it; basis PnL was
+small. Delta-neutral basis is only viable with maker/low fees, scale, and
+careful rebalancing; not a live candidate at our current size.
