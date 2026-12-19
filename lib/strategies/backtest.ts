@@ -81,6 +81,11 @@ export interface BacktestOptions {
   warmupBars?: number
   /** First equity-curve index used for Sharpe; defaults to the trading start. */
   metricsStartIndex?: number
+  /** Optional execution-cost overrides for stress tests (defaults are venue baselines). */
+  feeRate?: number
+  slippageRate?: number
+  /** Additional linear market impact in bps per 1% of hourly bar volume. */
+  impactBpsPerPctVolume?: number
 }
 
 const INITIAL_EQUITY = 10_000
@@ -611,6 +616,16 @@ export function backtestBars(
   const equityCurve: number[] = [equity]
   const metricsStart = Math.max(0, Math.floor(options.metricsStartIndex ?? 0))
   const closes: number[] = []
+  const feeRate = options.feeRate ?? FEE_RATE
+  const baseSlippageRate = options.slippageRate ?? SLIPPAGE_RATE
+  const impactBpsPerPctVolume = options.impactBpsPerPctVolume ?? 0
+  const slippageFor = (notional: number, bar: MarketBar): number => {
+    if (impactBpsPerPctVolume <= 0) return baseSlippageRate
+    const barNotional = Math.max(bar.v * bar.c, 1)
+    const participationPct = (notional / barNotional) * 100
+    const impact = (impactBpsPerPctVolume * participationPct) / 10_000
+    return Math.min(0.05, baseSlippageRate + impact)
+  }
 
   const markEquity = (value: number) => {
     equity = value
@@ -619,17 +634,17 @@ export function backtestBars(
     if (drawdown > worstDrawdown) worstDrawdown = drawdown
   }
 
-  const closePosition = (rawExitPx: number, exitIndex = -1) => {
+  const closePosition = (rawExitPx: number, exitIndex = -1, slippageRate = baseSlippageRate) => {
     if (!position) return
     const exitPx =
       position.side === 1
-        ? rawExitPx * (1 - SLIPPAGE_RATE)
-        : rawExitPx * (1 + SLIPPAGE_RATE)
+        ? rawExitPx * (1 - slippageRate)
+        : rawExitPx * (1 + slippageRate)
     const pnl =
       position.side === 1
         ? position.notional * (exitPx / position.entryPx - 1)
         : position.notional * (1 - exitPx / position.entryPx)
-    const fee = position.notional * FEE_RATE
+    const fee = position.notional * feeRate
     feesUsd += fee
     realizedEquity += pnl - fee
     tradeReturns.push(pnl - fee)
@@ -647,10 +662,11 @@ export function backtestBars(
     }
 
     if (!position && pendingSide) {
-      const entryPx =
-        pendingSide === 1 ? bar.o * (1 + SLIPPAGE_RATE) : bar.o * (1 - SLIPPAGE_RATE)
       const notional = realizedEquity
-      const fee = notional * FEE_RATE
+      const slippageRate = slippageFor(notional, bar)
+      const entryPx =
+        pendingSide === 1 ? bar.o * (1 + slippageRate) : bar.o * (1 - slippageRate)
+      const fee = notional * feeRate
       feesUsd += fee
       realizedEquity -= fee
       position = { side: pendingSide, entryPx, notional }
@@ -688,7 +704,9 @@ export function backtestBars(
         exitPx = bar.c
       }
 
-      if (exitPx !== null) closePosition(exitPx, i)
+      if (exitPx !== null) {
+        closePosition(exitPx, i, slippageFor(position.notional, bar))
+      }
     }
 
     const cooldown = params.cooldownBars ?? 0
@@ -712,7 +730,12 @@ export function backtestBars(
   }
 
   if (position) {
-    closePosition(bars[bars.length - 1]?.c ?? 0, bars.length - 1)
+    const lastBar = bars[bars.length - 1]
+    closePosition(
+      lastBar?.c ?? 0,
+      bars.length - 1,
+      lastBar ? slippageFor(position.notional, lastBar) : baseSlippageRate,
+    )
     markEquity(realizedEquity)
     if (equityCurve.length > 0) equityCurve[equityCurve.length - 1] = equity
   }
