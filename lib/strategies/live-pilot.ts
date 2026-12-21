@@ -190,7 +190,7 @@ export async function createLivePilotDeployment(
   }
 
   await requireLiveFlatAccount(wallet)
-  const { candidate, params, family, fundedVia } = await resolvePilotCandidate(input.candidateId)
+  const { params, family, fundedVia } = await resolvePilotCandidate(input.candidateId)
 
   await prisma.strategyDeployment.create({
     data: {
