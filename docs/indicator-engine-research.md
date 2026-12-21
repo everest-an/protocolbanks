@@ -240,6 +240,21 @@ Vol targeting materially reduces drawdown/losses (especially raw rules-momentum:
 DD 21% -> 10.9%), but both strategies remain negative; overlay is risk control,
 not alpha.
 
+### Gate data overlay check (730d 2h + 400d 1h)
+
+Applied the overlay to `mom-filter-rsi-0.6-trend` on Gate walk-forward:
+
+| Protocol | Variant | Full return / DD / Sharpe | Walk-forward OOS |
+|---|---|---|---|
+| 730d 2h | base | 1.20% / 9.72% / 0.23 | — |
+| 730d 2h | vol30 / vol40 | 1.78% / 3.62% / 0.47; 2.26% / 4.81% / 0.46 | **-0.96% / DD 2.85% / 8/15 positive** |
+| 400d 1h | base | 3.93% / 7.62% / 0.33 | — |
+| 400d 1h | vol30 / vol40 | 2.63% / 5.10% / 0.43; 3.20% / 6.52% / 0.39 | **+3.39% / DD 2.42% / 5/9 positive** |
+
+Overlay reduces drawdown substantially and makes the 400d 1h OOS positive, but
+730d 2h OOS is still slightly negative; not yet at validation gate. Keep
+`mom-filter-rsi-0.6-trend + volTarget 30-40%` as paper-only watchlist; no live.
+
 ## Execution-cost model + stress sensitivity (2026-12-19)
 
 `backtestBars` options now support `feeRate`, `slippageRate` and
