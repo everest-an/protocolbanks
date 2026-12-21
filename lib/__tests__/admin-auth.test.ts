@@ -30,6 +30,13 @@ describe("admin wallet authorization", () => {
     expect(isAdminAddress("0x0000000000000000000000000000000000000001")).toBe(false)
   })
 
+  it("does not grant admin via the fee-exempt customer list", () => {
+    delete process.env.ADMIN_WALLETS
+    process.env.STRATEGY_FEE_EXEMPT_WALLETS = "0x1111111111111111111111111111111111111111"
+    expect(isAdminAddress("0x1111111111111111111111111111111111111111")).toBe(false)
+    expect(isAdminAddress(OWNER)).toBe(true)
+  })
+
   it("accepts a configured ADMIN_WALLETS allowlist", () => {
     process.env.ADMIN_WALLETS = " 0xABCDEF0000000000000000000000000000000001, 0xabcdef0000000000000000000000000000000002 "
     expect(adminWallets()).toEqual([
