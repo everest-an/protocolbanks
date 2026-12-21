@@ -18,24 +18,20 @@ export interface AgentRequest extends AuthenticatedRequest {
   agentId?: string
 }
 
-/** Sum of today's metered notional for a wallet. A lookup failure must not
- *  block the call; it falls back to 0 and the per-call cap still applies. */
+/** Sum of today's metered notional for a wallet. A lookup failure is
+ *  fail-closed: callers receive 503 instead of silently treating spend as 0. */
 export async function spentTodayUsd(wallet: string): Promise<number> {
-  try {
-    const { prisma } = await import("@/lib/prisma")
-    const since = new Date()
-    since.setUTCHours(0, 0, 0, 0)
-    const rows = await prisma.usageEvent.findMany({
-      where: { name: "agent_op", wallet: wallet.toLowerCase(), created_at: { gte: since } },
-      select: { props: true },
-    })
-    return rows.reduce((sum, row) => {
-      const props = (row.props ?? {}) as { notionalUsd?: number }
-      return sum + Number(props.notionalUsd ?? 0)
-    }, 0)
-  } catch {
-    return 0
-  }
+  const { prisma } = await import("@/lib/prisma")
+  const since = new Date()
+  since.setUTCHours(0, 0, 0, 0)
+  const rows = await prisma.usageEvent.findMany({
+    where: { name: "agent_op", wallet: wallet.toLowerCase(), created_at: { gte: since } },
+    select: { props: true },
+  })
+  return rows.reduce((sum, row) => {
+    const props = (row.props ?? {}) as { notionalUsd?: number }
+    return sum + Number(props.notionalUsd ?? 0)
+  }, 0)
 }
 
 export function withAgentAuth(
@@ -76,7 +72,12 @@ export function withAgentAuth(
     return runWithWallet(wallet, async () => {
       req.agentPolicy = effectivePolicy
       req.agentPlan = planState.plan
-      req.spentTodayUsd = await spentTodayUsd(wallet)
+      try {
+        req.spentTodayUsd = await spentTodayUsd(wallet)
+      } catch (error) {
+        console.error("[agent/auth] spend ledger unavailable:", error)
+        return NextResponse.json({ error: "spend ledger unavailable; refusing request" }, { status: 503 })
+      }
       if (req.apiKey?.id.startsWith("agent:")) {
         req.agentId = req.apiKey.id.slice("agent:".length)
       }
