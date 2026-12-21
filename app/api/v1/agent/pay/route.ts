@@ -342,7 +342,7 @@ async function handler(request: AgentRequest) {
         void webhookTriggerService.triggerPaymentFailed(wallet, paymentEventData(final))
       }
 
-      void recordEvent({
+      await recordEvent({
         name: "agent_op",
         wallet,
         props: {
