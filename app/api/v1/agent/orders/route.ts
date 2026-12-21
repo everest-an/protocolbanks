@@ -3,7 +3,7 @@ import { withAgentAuth, type AgentRequest } from "@/lib/agent/auth"
 import { evaluatePolicy } from "@/lib/agent/policy"
 import { planFeeBps } from "@/lib/billing/plans"
 import { resolveAgentForWallet } from "@/lib/trading/agent"
-import { recordEvent } from "@/lib/analytics/record-event"
+import { commitAgentSpend, releaseAgentSpend, reserveAgentSpend } from "@/lib/agent/spend"
 
 /**
  * POST /api/v1/agent/orders — a partner places an order for the account the API
@@ -36,32 +36,52 @@ async function handler(request: AgentRequest) {
   const allowed = evaluatePolicy(policy, { op: "trade", notionalUsd: sizeUsd, coin }, request.spentTodayUsd ?? 0)
   if (!allowed.ok) return NextResponse.json({ ok: false, error: allowed.reason }, { status: 403 })
 
-  const agent = await resolveAgentForWallet(wallet)
-  const result = await agent.executeManualOrder({
-    coin,
-    side,
-    sizeUsd,
-    reason: typeof body.reason === "string" ? body.reason : undefined,
+  // Re-check the daily cap atomically under a per-wallet/day advisory lock so
+  // concurrent requests cannot both spend the same remaining budget.
+  const reservation = await reserveAgentSpend({
+    wallet,
+    amountUsd: sizeUsd,
+    dailyCapUsd: policy.dailyCapUsd,
   })
-  if (!result.ok) return NextResponse.json({ ok: false, error: result.reason }, { status: 409 })
+  if (!reservation.ok) {
+    return NextResponse.json({ ok: false, error: reservation.reason }, { status: 403 })
+  }
+
+  const agent = await resolveAgentForWallet(wallet)
+  let result: Awaited<ReturnType<typeof agent.executeManualOrder>>
+  try {
+    result = await agent.executeManualOrder({
+      coin,
+      side,
+      sizeUsd,
+      reason: typeof body.reason === "string" ? body.reason : undefined,
+    })
+  } catch (error) {
+    await releaseAgentSpend(reservation.reservationId).catch(() => {})
+    throw error
+  }
+  if (!result.ok) {
+    await releaseAgentSpend(reservation.reservationId).catch(() => {})
+    return NextResponse.json({ ok: false, error: result.reason }, { status: 409 })
+  }
 
   // Paid plans replace the per-order fee; pay-as-you-go keeps PARTNER_FEE_BPS.
   const feeBps =
     request.agentPlan && request.agentPlan !== "sandbox" ? planFeeBps(request.agentPlan) : FEE_BPS
   const fee = Number(((result.notional * feeBps) / 10_000).toFixed(4))
-  await recordEvent({
-    name: "agent_op",
-    wallet,
+  await commitAgentSpend(reservation.reservationId, {
+    notionalUsd: Number(result.notional.toFixed(2)),
     props: {
       op: "trade",
       coin,
       side,
-      notionalUsd: Number(result.notional.toFixed(2)),
       feeBps,
       fee,
       mode: agent.isLive() ? "live" : "paper",
       plan: request.agentPlan,
     },
+  }).catch((error) => {
+    console.error("[agent/orders] spend commit failed:", error)
   })
 
   return NextResponse.json({
