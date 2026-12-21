@@ -69,7 +69,7 @@
     "@react-pdf/renderer": "^4.9.2",
     "@reown/appkit": "^1.3.3",
     "@reown/appkit-adapter-ethers": "^1.3.3",
-    "@scure/bip39": "^1.6.0",
+    "@scure/bip39": "^2.5.0",
     "@solana/web3.js": "^1.95.0",
     "@tanstack/query-core": "latest",
     "@terminal3/t3n-sdk": "^5.47.0",
