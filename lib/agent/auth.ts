@@ -18,20 +18,12 @@ export interface AgentRequest extends AuthenticatedRequest {
   agentId?: string
 }
 
-/** Sum of today's metered notional for a wallet. A lookup failure is
- *  fail-closed: callers receive 503 instead of silently treating spend as 0. */
+/** Sum of today's metered notional for a wallet (including unexpired
+ *  reservations). A lookup failure is fail-closed: callers receive 503
+ *  instead of silently treating spend as 0. */
 export async function spentTodayUsd(wallet: string): Promise<number> {
-  const { prisma } = await import("@/lib/prisma")
-  const since = new Date()
-  since.setUTCHours(0, 0, 0, 0)
-  const rows = await prisma.usageEvent.findMany({
-    where: { name: "agent_op", wallet: wallet.toLowerCase(), created_at: { gte: since } },
-    select: { props: true },
-  })
-  return rows.reduce((sum, row) => {
-    const props = (row.props ?? {}) as { notionalUsd?: number }
-    return sum + Number(props.notionalUsd ?? 0)
-  }, 0)
+  const { sumTodayAgentSpend } = await import("@/lib/agent/spend")
+  return sumTodayAgentSpend(wallet)
 }
 
 export function withAgentAuth(
