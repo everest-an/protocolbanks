@@ -3,7 +3,12 @@
  * and no money movement. Prisma is mocked; the logic is not.
  */
 jest.mock("@/lib/middleware/api-key-auth", () => ({ withAPIKeyAuth: (handler: unknown) => handler }))
-jest.mock("@/lib/prisma", () => ({ prisma: { invoice: { create: jest.fn() } } }))
+jest.mock("@/lib/prisma", () => ({
+  prisma: {
+    invoice: { create: jest.fn() },
+    usageEvent: { findMany: jest.fn().mockResolvedValue([]) },
+  },
+}))
 jest.mock("@/lib/analytics/record-event", () => ({ recordEvent: jest.fn() }))
 
 import { POST } from "@/app/api/v1/agent/invoice/route"
