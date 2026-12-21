@@ -17,7 +17,7 @@ import {
 import { getTokenAddress } from "@/lib/erc3009"
 import { submitTransferWithAuthorization } from "@/lib/services/relayer-submit"
 import { webhookTriggerService } from "@/lib/services/webhook-trigger-service"
-import { recordEvent } from "@/lib/analytics/record-event"
+import { commitAgentSpend, releaseAgentSpend, reserveAgentSpend } from "@/lib/agent/spend"
 import { CommerceError, getPaymentOrder, markOrderPaid, releaseOrderPayment, reserveOrderPayment } from "@/lib/agent/commerce"
 
 /**
@@ -222,6 +222,16 @@ async function handler(request: AgentRequest) {
       })
     }
 
+    const spendReservation = await reserveAgentSpend({
+      wallet,
+      amountUsd,
+      dailyCapUsd: policy.dailyCapUsd,
+    })
+    if (!spendReservation.ok) {
+      return NextResponse.json({ ok: false, error: spendReservation.reason }, { status: 403 })
+    }
+    const reservationId = spendReservation.reservationId
+
     const { payment: record, created } = await createAgentPayment({
       ownerAddress: wallet,
       fromAddress: authorization.from,
@@ -237,6 +247,7 @@ async function handler(request: AgentRequest) {
     })
 
     if (!created) {
+      await releaseAgentSpend(reservationId).catch(() => {})
       if (record.owner_address.toLowerCase() !== wallet.toLowerCase()) {
         return NextResponse.json(
           { ok: false, error: "this authorization nonce has already been used" },
@@ -264,6 +275,7 @@ async function handler(request: AgentRequest) {
       const reserved = await reserveOrderPayment(order.id, record.id)
       if (!reserved) {
         const failed = await markAgentPaymentFailed(record.id, "order payment already in progress").catch(() => null)
+        await releaseAgentSpend(reservationId).catch(() => {})
         return NextResponse.json(
           {
             ok: false,
@@ -282,6 +294,8 @@ async function handler(request: AgentRequest) {
         budgetReserved = true
       } catch (error) {
         console.error("[agent/pay] budget reservation failed:", error)
+        await markAgentPaymentFailed(record.id, "agent budget is no longer available").catch(() => {})
+        await releaseAgentSpend(reservationId).catch(() => {})
         return NextResponse.json(
           { ok: false, error: "agent budget is no longer available" },
           { status: 409 },
@@ -342,12 +356,10 @@ async function handler(request: AgentRequest) {
         void webhookTriggerService.triggerPaymentFailed(wallet, paymentEventData(final))
       }
 
-      await recordEvent({
-        name: "agent_op",
-        wallet,
+      await commitAgentSpend(reservationId, {
+        notionalUsd: Number(amountUsd.toFixed(2)),
         props: {
           op: "pay",
-          notionalUsd: Number(amountUsd.toFixed(2)),
           fee: 0,
           txHash,
           paymentId: final.id,
@@ -355,6 +367,8 @@ async function handler(request: AgentRequest) {
           chain,
           mode: "onchain",
         },
+      }).catch((error) => {
+        console.error("[agent/pay] spend commit failed:", error)
       })
 
       return NextResponse.json({
@@ -369,6 +383,7 @@ async function handler(request: AgentRequest) {
         remainingTodayUsd: remaining(amountUsd),
       })
     } catch (error) {
+      await releaseAgentSpend(reservationId).catch(() => {})
       const message = error instanceof Error ? error.message : String(error)
       if (budgetReserved && budgetId) {
         await budgetService.refundBudget(budgetId, amountUsd.toFixed(2)).catch((refundError) => {
