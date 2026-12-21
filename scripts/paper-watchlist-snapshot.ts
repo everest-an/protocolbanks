@@ -5,7 +5,7 @@
 import fs from "node:fs"
 import path from "node:path"
 import { loadMarketSeries, type MarketSeries } from "../lib/strategies/market-data"
-import { backtestBars, type StrategyFamily, type StrategyParams } from "../lib/strategies/backtest"
+import { backtestBars, type BacktestOptions, type StrategyFamily, type StrategyParams } from "../lib/strategies/backtest"
 
 const COINS = ["BTC", "ETH", "SOL"] as const
 const DAY_MS = 86_400_000
@@ -13,11 +13,28 @@ const FORWARD_DIR = process.env.PAPER_FORWARD_DIR ||
   path.resolve(process.cwd(), ".data/paper-forward")
 const STATE_FILE = path.join(FORWARD_DIR, "state.json")
 
-const CANDIDATES: Array<{ name: string; family: StrategyFamily; params: StrategyParams }> = [
+const CANDIDATES: Array<{
+  name: string
+  family: StrategyFamily
+  params: StrategyParams
+  options?: BacktestOptions
+}> = [
   {
     name: "mom-filter-rsi-0.6-trend",
     family: "indicator",
     params: { lookback: 24, entry: 0.6, exit: 0.2, fundingWeight: 0.4, takeProfitPct: 0.03, stopLossPct: 0.02, indicatorMode: "momentum_filtered", rsiPeriod: 6, rsiOversold: 30, rsiOverbought: 70, useTrendFilter: true, emaFast: 20, emaSlow: 100 },
+  },
+  {
+    name: "mom-filter-rsi-0.6-trend-vol30",
+    family: "indicator",
+    params: { lookback: 24, entry: 0.6, exit: 0.2, fundingWeight: 0.4, takeProfitPct: 0.03, stopLossPct: 0.02, indicatorMode: "momentum_filtered", rsiPeriod: 6, rsiOversold: 30, rsiOverbought: 70, useTrendFilter: true, emaFast: 20, emaSlow: 100 },
+    options: { volTargetPct: 30 },
+  },
+  {
+    name: "mom-filter-rsi-0.6-trend-vol40",
+    family: "indicator",
+    params: { lookback: 24, entry: 0.6, exit: 0.2, fundingWeight: 0.4, takeProfitPct: 0.03, stopLossPct: 0.02, indicatorMode: "momentum_filtered", rsiPeriod: 6, rsiOversold: 30, rsiOverbought: 70, useTrendFilter: true, emaFast: 20, emaSlow: 100 },
+    options: { volTargetPct: 40 },
   },
   {
     name: "mom-filter-rsi-0.6",
@@ -53,6 +70,7 @@ function evalCandidate(series: MarketSeries[], candidate: (typeof CANDIDATES)[nu
     let warmupBars = bars.findIndex((b) => b.t >= startMs)
     if (warmupBars < 0) warmupBars = 0
     const r = backtestBars(bars, candidate.family, candidate.params, {
+      ...candidate.options,
       warmupBars,
       metricsStartIndex: warmupBars,
       ...(stress ? { feeRate: 0.0009, slippageRate: 0.001 } : {}),
