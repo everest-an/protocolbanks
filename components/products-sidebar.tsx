@@ -3,12 +3,22 @@
 import Link from "next/link"
 import { usePathname } from "next/navigation"
 import { cn } from "@/lib/utils"
-import { tradingItems, overviewItems, businessItems, ProductItem } from "@/lib/products-config"
+import {
+  tradingItems,
+  aiCardItems,
+  businessItems,
+  accountItems,
+  ProductItem,
+} from "@/lib/products-config"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { Separator } from "@/components/ui/separator"
 
 function SidebarSection({ title, items }: { title: string; items: ProductItem[] }) {
   const pathname = usePathname()
+  const activeHref = [...items]
+    .sort((a, b) => b.href.length - a.href.length)
+    .find((item) => pathname === item.href || (pathname.startsWith(item.href + "/") && item.href !== "/"))
+    ?.href
 
   return (
     <div className="mb-3">
@@ -17,7 +27,7 @@ function SidebarSection({ title, items }: { title: string; items: ProductItem[] 
       </div>
       <div className="space-y-0.5 px-2">
         {items.map((item) => {
-          const isActive = pathname === item.href || (pathname.startsWith(item.href) && item.href !== "/")
+          const isActive = activeHref === item.href
           return (
             <Link
               key={item.href}
@@ -47,9 +57,11 @@ export function ProductsSidebar() {
         <ScrollArea className="h-full py-4">
           <SidebarSection title="Trading" items={tradingItems} />
           <Separator className="mx-4 mb-3 w-auto" />
-          <SidebarSection title="Overview" items={overviewItems} />
+          <SidebarSection title="AI & Card" items={aiCardItems} />
           <Separator className="mx-4 mb-3 w-auto" />
           <SidebarSection title="Business" items={businessItems} />
+          <Separator className="mx-4 mb-3 w-auto" />
+          <SidebarSection title="Account" items={accountItems} />
         </ScrollArea>
       </div>
     </aside>

@@ -1,9 +1,7 @@
 import {
   Send,
   Users,
-  Link as LinkIcon,
   RefreshCw,
-  Clock,
   Bot,
   ArrowRightLeft,
   CreditCard,
@@ -12,10 +10,10 @@ import {
   Code,
   Settings,
   BarChart3,
-  SplitSquareHorizontal,
   FileText,
   Landmark,
   FlaskConical,
+  Banknote,
 } from "lucide-react"
 
 export interface ProductItem {
@@ -42,14 +40,8 @@ export const tradingItems: ProductItem[] = [
   },
 ]
 
-// Wallet (account-level â€” merged from dashboard + balances)
-export const overviewItems: ProductItem[] = [
-  {
-    href: "/balances",
-    title: "Wallet",
-    description: "Balances, activity, and quick actions across chains",
-    icon: CreditCard,
-  },
+// AI & Card (agents + card program)
+export const aiCardItems: ProductItem[] = [
   {
     href: "/agent-commerce/orders",
     title: "Agent Commerce",
@@ -63,10 +55,22 @@ export const overviewItems: ProductItem[] = [
     icon: Users,
   },
   {
+    href: "/agents",
+    title: "Payment Agents",
+    description: "Agent budgets, wallets and cards",
+    icon: Bot,
+  },
+  {
+    href: "/agents/proposals",
+    title: "Agent Proposals",
+    description: "Review and approve AI payment requests",
+    icon: FileText,
+  },
+  {
     href: "/card",
     title: "Card",
-    description: "Virtual crypto debit card",
-    icon: Wallet,
+    description: "White-label virtual cards for you and your agents",
+    icon: CreditCard,
   },
   {
     href: "/agent-api",
@@ -74,15 +78,9 @@ export const overviewItems: ProductItem[] = [
     description: "Commerce, payments, cards and trading under one mandate",
     icon: Code,
   },
-  {
-    href: "/settings",
-    title: "Settings",
-    description: "API keys, webhooks, and preferences",
-    icon: Settings,
-  },
 ]
 
-// Business (enterprise payments + analytics â€” consolidated, not hero)
+// Business (enterprise payments, treasury, ramp and OTC)
 export const businessItems: ProductItem[] = [
   {
     href: "/finance",
@@ -116,21 +114,15 @@ export const businessItems: ProductItem[] = [
   },
   {
     href: "/swap",
-    title: "Swap",
-    description: "Exchange tokens across chains via Rango",
+    title: "Swap / OTC",
+    description: "Cross-chain swap and OTC execution",
     icon: RefreshCw,
   },
   {
-    href: "/agents",
-    title: "Payment Agents",
-    description: "Agent budgets, wallets and cards",
-    icon: Bot,
-  },
-  {
-    href: "/agents/proposals",
-    title: "Agent Proposals",
-    description: "Review and approve AI payment requests",
-    icon: FileText,
+    href: "/offramp",
+    title: "On/Off Ramp",
+    description: "Convert between crypto and fiat",
+    icon: Banknote,
   },
   {
     href: "/embed",
@@ -140,3 +132,18 @@ export const businessItems: ProductItem[] = [
   },
 ]
 
+// Account (wallet-level settings)
+export const accountItems: ProductItem[] = [
+  {
+    href: "/balances",
+    title: "Wallet",
+    description: "Balances, activity, and quick actions across chains",
+    icon: Wallet,
+  },
+  {
+    href: "/settings",
+    title: "Settings",
+    description: "API keys, webhooks, and preferences",
+    icon: Settings,
+  },
+]
