@@ -49,7 +49,7 @@ async function handler(request: AgentRequest) {
   const feeBps =
     request.agentPlan && request.agentPlan !== "sandbox" ? planFeeBps(request.agentPlan) : FEE_BPS
   const fee = Number(((result.notional * feeBps) / 10_000).toFixed(4))
-  void recordEvent({
+  await recordEvent({
     name: "agent_op",
     wallet,
     props: {
