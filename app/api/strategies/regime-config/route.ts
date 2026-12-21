@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server"
 import { z } from "zod"
 import { withAuth } from "@/lib/middleware/api-auth"
+import { isAdminAddress } from "@/lib/security/admin-auth"
 import { loadRegimeConfig, saveRegimeConfig } from "@/lib/strategies/regimes"
 
 export const dynamic = "force-dynamic"
@@ -17,7 +18,10 @@ export const GET = withAuth(async () => {
   })
 })
 
-export const PUT = withAuth(async (request: NextRequest) => {
+export const PUT = withAuth(async (request: NextRequest, address: string) => {
+  if (!isAdminAddress(address)) {
+    return NextResponse.json({ error: "Admin wallet required" }, { status: 403 })
+  }
   let body: unknown
   try {
     body = await request.json()

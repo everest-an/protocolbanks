@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server"
 import type { NextRequest } from "next/server"
 import { requireAuth } from "@/lib/middleware/api-auth"
+import { isAdminAddress } from "@/lib/security/admin-auth"
 import fs from "fs"
 import path from "path"
 import os from "os"
@@ -91,6 +92,9 @@ export async function GET(request: NextRequest) {
   const auth = await requireAuth(request, { component: "admin-analytics" })
   if (!auth.address) {
     return auth.error ?? NextResponse.json({ error: "Authentication required" }, { status: 401 })
+  }
+  if (!isAdminAddress(auth.address)) {
+    return NextResponse.json({ error: "Admin wallet required" }, { status: 403 })
   }
 
   const paperAccounts = readPaperAccounts()
