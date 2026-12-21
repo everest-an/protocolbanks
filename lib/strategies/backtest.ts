@@ -86,6 +86,14 @@ export interface BacktestOptions {
   slippageRate?: number
   /** Additional linear market impact in bps per 1% of hourly bar volume. */
   impactBpsPerPctVolume?: number
+  /** Volatility-target overlay: annualized target %, scales entry notional down when vol is higher. */
+  volTargetPct?: number
+  /** Lookback bars for realized vol (default 168h). */
+  volLookback?: number
+  /** Reduce entry size when current drawdown exceeds this percentage. */
+  drawdownThrottlePct?: number
+  /** Scale applied when drawdown throttle is active (default 0.5). */
+  drawdownThrottleScale?: number
 }
 
 const INITIAL_EQUITY = 10_000
@@ -619,6 +627,45 @@ export function backtestBars(
   const feeRate = options.feeRate ?? FEE_RATE
   const baseSlippageRate = options.slippageRate ?? SLIPPAGE_RATE
   const impactBpsPerPctVolume = options.impactBpsPerPctVolume ?? 0
+  const volTargetPct = options.volTargetPct
+  const volLookback = Math.max(10, Math.round(options.volLookback ?? 168))
+  const drawdownThrottlePct = options.drawdownThrottlePct
+  const drawdownThrottleScale = Math.max(0.05, Math.min(1, options.drawdownThrottleScale ?? 0.5))
+  const annualizedVol = new Array<number>(bars.length).fill(NaN)
+  if (volTargetPct !== undefined && volTargetPct > 0) {
+    const logReturns = bars.map((bar, i) => (i === 0 || bars[i - 1].c <= 0 ? NaN : Math.log(bar.c / bars[i - 1].c)))
+    for (let i = volLookback; i < bars.length; i += 1) {
+      let sum = 0
+      let count = 0
+      for (let j = i - volLookback + 1; j <= i; j += 1) {
+        if (Number.isFinite(logReturns[j])) {
+          sum += logReturns[j]
+          count += 1
+        }
+      }
+      if (count < Math.floor(volLookback * 0.8)) continue
+      const mean = sum / count
+      let variance = 0
+      for (let j = i - volLookback + 1; j <= i; j += 1) {
+        if (Number.isFinite(logReturns[j])) variance += (logReturns[j] - mean) ** 2
+      }
+      annualizedVol[i] = Math.sqrt(variance / count) * Math.sqrt(HOURS_PER_YEAR) * 100
+    }
+  }
+  const entryScale = (barIndex: number): number => {
+    let scale = 1
+    if (volTargetPct !== undefined && volTargetPct > 0) {
+      const vol = barIndex > 0 ? annualizedVol[barIndex - 1] : NaN
+      if (Number.isFinite(vol) && vol > 0) {
+        scale *= Math.min(1, Math.max(0.1, volTargetPct / vol))
+      }
+    }
+    if (drawdownThrottlePct !== undefined && peak > 0) {
+      const currentDrawdown = ((peak - equity) / peak) * 100
+      if (currentDrawdown >= drawdownThrottlePct) scale *= drawdownThrottleScale
+    }
+    return scale
+  }
   const slippageFor = (notional: number, bar: MarketBar): number => {
     if (impactBpsPerPctVolume <= 0) return baseSlippageRate
     const barNotional = Math.max(bar.v * bar.c, 1)
@@ -662,7 +709,7 @@ export function backtestBars(
     }
 
     if (!position && pendingSide) {
-      const notional = realizedEquity
+      const notional = realizedEquity * entryScale(i)
       const slippageRate = slippageFor(notional, bar)
       const entryPx =
         pendingSide === 1 ? bar.o * (1 + slippageRate) : bar.o * (1 - slippageRate)
