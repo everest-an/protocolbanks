@@ -10,6 +10,7 @@ export interface DeploymentRecord {
   family: string
   params: unknown
   candidateName?: string | null
+  stage?: string | null
 }
 
 const FAMILIES: RuntimeFamily[] = ["momentum", "mean_reversion", "funding_carry"]
@@ -37,7 +38,7 @@ export function toRuntimeStrategy(row: DeploymentRecord): RuntimeStrategy | null
     deploymentId: row.id,
     family: row.family as RuntimeFamily,
     params,
-    label: `${name} · ${paramsLabel} · paper`,
+    label: `${name} · ${paramsLabel} · ${row.stage === "live" ? "live pilot" : "paper"}`,
     coins: RUNTIME_COINS,
   }
 }
