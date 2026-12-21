@@ -1256,6 +1256,7 @@ export async function resolveAgentForWallet(
           id: true,
           family: true,
           params: true,
+          stage: true,
           candidate: { select: { name: true } },
         },
       })
@@ -1264,6 +1265,31 @@ export async function resolveAgentForWallet(
           id: deployment.id,
           family: deployment.family,
           params: deployment.params,
+          stage: deployment.stage,
+          candidateName: deployment.candidate?.name,
+        })
+      }
+    } else {
+      // Live accounts only switch strategy through an explicit manual live
+      // pilot deployment. Legacy live accounts with no live deployment keep
+      // their existing runtime behavior.
+      const deployment = await prisma.strategyDeployment.findFirst({
+        where: { wallet_address: key, status: "active", stage: "live" },
+        orderBy: { created_at: "desc" },
+        select: {
+          id: true,
+          family: true,
+          params: true,
+          stage: true,
+          candidate: { select: { name: true } },
+        },
+      })
+      if (deployment) {
+        runtimeStrategy = toRuntimeStrategy({
+          id: deployment.id,
+          family: deployment.family,
+          params: deployment.params,
+          stage: deployment.stage,
           candidateName: deployment.candidate?.name,
         })
       }

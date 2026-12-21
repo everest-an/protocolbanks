@@ -12,6 +12,10 @@ export interface MarketBar {
   c: number
   v: number
   funding: number
+  /** Optional positioning/venue stats used by liquidation-fade research. */
+  longLiqUsd?: number
+  shortLiqUsd?: number
+  openInterestUsd?: number
 }
 
 export interface MarketSeries {
