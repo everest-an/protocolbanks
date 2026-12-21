@@ -1,4 +1,4 @@
-# Positioning signals walk-forward — momentum, long/short flow & crowding
+﻿# Positioning signals walk-forward 鈥?momentum, long/short flow & crowding
 
 **Status:** simulated/backtest only. Not validated; paper watchlist only.
 Research date: 2026-12-19.
@@ -36,6 +36,9 @@ actual runtime `backtestBars` same-venue check on Hyperliquid 180d still showed
 negative returns for both mean-reversion and momentum+funding, so the live
 verdict remains: paper only, no live switch.
 
+Reproduce the same-venue runtime check with
+`node_modules/.bin/tsx scripts/research-hl-mean-reversion.ts`.
+
 ## Data & setup
 
 - Gate.io USDT perpetuals: BTC / ETH / SOL, 1h candles + `contract_stats`
@@ -49,12 +52,12 @@ verdict remains: paper only, no live switch.
 Signal definitions (all z-scores use only past data):
 
 - `momentum_follow_0.8`: 24h return z-score over 168h; long > +0.8, short < -0.8
-- `mean_reversion_1.2`: price z-score vs 24h rolling mean; fade ±1.2σ
-- `top_lsr_follow_1.0`: Gate top-trader long/short size ratio z; follow ±1.0
+- `mean_reversion_1.2`: price z-score vs 24h rolling mean; fade 卤1.2蟽
+- `top_lsr_follow_1.0`: Gate top-trader long/short size ratio z; follow 卤1.0
 - `top_lsr_fade_1.0`: same signal, contrarian (short crowded long / long crowded short)
-- `taker_flow_follow_0.8`: 4h smoothed taker LSR log z over 168h; follow ±0.8
+- `taker_flow_follow_0.8`: 4h smoothed taker LSR log z over 168h; follow 卤0.8
 - `crowd3_fade_0.5`: 0.55 * top LSR z (336h) + 0.25 * funding z (336h) +
-  0.20 * 24h OI-change z (336h); contrarian ±0.5
+  0.20 * 24h OI-change z (336h); contrarian 卤0.5
 
 ## Full-sample results (fixed rules, simulated)
 
@@ -66,7 +69,7 @@ Signal definitions (all z-scores use only past data):
 | `top_lsr_fade_1.0` | +12.98% | 18.39% | 1.16 | +0.05 | 278 | +8.45% |
 | `taker_flow_follow_0.8` | -10.50% | 14.03% | -2.20 | -0.05 | 134 | -2.05% |
 | `crowd3_fade_0.5` | +24.28% | 15.82% | 1.85 | +0.03 | 280 | +18.94% |
-| Equal-weight BTC/ETH/SOL buy & hold | -21.21% | — | — | — | — | — |
+| Equal-weight BTC/ETH/SOL buy & hold | -21.21% | 鈥?| 鈥?| 鈥?| 鈥?| 鈥?|
 
 Daily-compounded version gives similar figures (`crowd3_fade` +26.12%,
 `top_lsr_fade` +15.36%, `mean_reversion` -4.31%, `momentum_follow` -34.05%).
@@ -79,14 +82,14 @@ per fold).
 
 | Test window (days) | Picked on train | Test return | Max DD |
 |---|---|---:|---:|
-| 30–45 | crowd3_fade_0.5 | -9.67% | 13.77% |
-| 45–60 | momentum_follow_0.8 | -7.93% | 8.00% |
-| 60–75 | momentum_follow_0.8 | -1.94% | 5.59% |
-| 75–90 | top_lsr_fade_1.0 | +1.35% | 3.61% |
-| 90–105 | top_lsr_fade_1.0 | +3.47% | 1.85% |
-| 105–120 | top_lsr_fade_1.0 | +0.29% | 2.64% |
-| 120–135 | top_lsr_fade_1.0 | +4.18% | 4.14% |
-| 135–150 | top_lsr_fade_1.0 | +3.97% | 7.87% |
+| 30鈥?5 | crowd3_fade_0.5 | -9.67% | 13.77% |
+| 45鈥?0 | momentum_follow_0.8 | -7.93% | 8.00% |
+| 60鈥?5 | momentum_follow_0.8 | -1.94% | 5.59% |
+| 75鈥?0 | top_lsr_fade_1.0 | +1.35% | 3.61% |
+| 90鈥?05 | top_lsr_fade_1.0 | +3.47% | 1.85% |
+| 105鈥?20 | top_lsr_fade_1.0 | +0.29% | 2.64% |
+| 120鈥?35 | top_lsr_fade_1.0 | +4.18% | 4.14% |
+| 135鈥?50 | top_lsr_fade_1.0 | +3.97% | 7.87% |
 
 **OOS aggregate:** compounded return **-7.1%**, max DD **18.45%**, positive
 folds **5/8**. Selection counts: `top_lsr_fade_1.0` 5, `momentum_follow_0.8` 2,
@@ -94,10 +97,9 @@ folds **5/8**. Selection counts: `top_lsr_fade_1.0` 5, `momentum_follow_0.8` 2,
 
 ## Verdict / watchlist
 
-- `top_lsr_fade_1.0`: only signal selected and positive in the last 5 folds —
-  primary paper watchlist candidate.
+- `top_lsr_fade_1.0`: only signal selected and positive in the last 5 folds 鈥?  primary paper watchlist candidate.
 - `crowd3_fade_0.5`: best fixed full-sample return but early OOS drawdown
-  (-9.67% first fold) — secondary watchlist candidate.
+  (-9.67% first fold) 鈥?secondary watchlist candidate.
 - `momentum_follow`, `taker_flow_follow`, `top_lsr_follow`, `mean_reversion`:
   not robust enough; do not promote to live.
 - **No live switch.** Keep paper-only; require at least 30 days of forward paper
