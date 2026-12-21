@@ -3,12 +3,13 @@
 // keeps full (superuser) access; identity is enforced here, not by RLS.
 import { NextRequest, NextResponse } from "next/server"
 import { prisma } from "@/lib/prisma"
+import { withAuth } from "@/lib/middleware/api-auth"
 
 /**
  * POST /api/payment/retry-queue
  * Adds failed payment records to retry queue for later processing
  */
-export async function POST(req: NextRequest) {
+export const POST = withAuth(async (req: NextRequest, address: string) => {
   try {
     const { txHash, paymentData } = await req.json()
 
@@ -16,6 +17,16 @@ export async function POST(req: NextRequest) {
       return NextResponse.json(
         { error: "Missing required fields: txHash and paymentData" },
         { status: 400 }
+      )
+    }
+    const fromAddress = paymentData?.from_address
+    if (
+      typeof fromAddress !== "string" ||
+      fromAddress.toLowerCase() !== address.toLowerCase()
+    ) {
+      return NextResponse.json(
+        { error: "paymentData.from_address must match the authenticated wallet" },
+        { status: 403 }
       )
     }
 
@@ -44,4 +55,4 @@ export async function POST(req: NextRequest) {
       { status: 500 }
     )
   }
-}
+})
