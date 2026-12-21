@@ -70,6 +70,10 @@ async function notifyMerchant(order: {
     paid_at: order.paid_at,
   })
   const signature = webhookSignature(payload)
+  if (!signature && process.env.NODE_ENV === "production") {
+    console.error("[Acquiring] ACQUIRING_WEBHOOK_SECRET not configured; refusing unsigned webhook")
+    return
+  }
   try {
     await fetch(order.notify_url, {
       method: "POST",
@@ -132,6 +136,9 @@ export async function markAcquiringOrderPaid(input: SettlementInput) {
     const paidOrder = await tx.acquiringOrder.findUnique({ where: { id: current.id } })
     if (!paidOrder) throw new Error("Order not found")
 
+    // Serialize balance updates per merchant+token so concurrent paid orders
+    // cannot lose a credit through read-modify-write.
+    await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${`merchant-balance:${current.merchant_id}:${current.token}`})::bigint)`
     const balance = await tx.merchantBalance.findFirst({
       where: { merchant_id: current.merchant_id, token: current.token },
     })
