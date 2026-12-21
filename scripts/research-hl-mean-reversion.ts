@@ -82,7 +82,17 @@ async function main() {
     console.log(`\n=== Hyperliquid 1h same-venue backtest: ${period} ===`)
     const rows: Array<Record<string, unknown>> = []
     for (const strategy of STRATEGIES) {
-      const coinMetrics = []
+      const coinMetrics: Array<{
+        coin: string
+        returnPct: number
+        maxDrawdownPct: number
+        sharpe: number
+        trades: number
+        winRate: number
+        feesUsd: number
+        fundingUsd: number
+        buyHoldPct: number
+      }> = []
       for (const coin of COINS) {
         const base = series.get(coin)!
         const bars = period === "full" ? base.bars : sliceRecent(base.bars, RECENT_DAYS)
