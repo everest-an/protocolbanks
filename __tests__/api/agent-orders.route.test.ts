@@ -5,6 +5,9 @@
 jest.mock("@/lib/middleware/api-key-auth", () => ({ withAPIKeyAuth: (handler: unknown) => handler }))
 jest.mock("@/lib/trading/agent", () => ({ resolveAgentForWallet: jest.fn() }))
 jest.mock("@/lib/analytics/record-event", () => ({ recordEvent: jest.fn() }))
+jest.mock("@/lib/prisma", () => ({
+  prisma: { usageEvent: { findMany: jest.fn().mockResolvedValue([]) } },
+}))
 
 import { POST } from "@/app/api/v1/agent/orders/route"
 import { resolveAgentForWallet } from "@/lib/trading/agent"
