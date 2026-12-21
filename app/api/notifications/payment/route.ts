@@ -7,6 +7,8 @@
 
 import { type NextRequest, NextResponse } from 'next/server';
 import { Resend } from 'resend';
+import { withAuth } from "@/lib/middleware/api-auth"
+import { isAdminAddress } from "@/lib/security/admin-auth"
 
 const resend = process.env.RESEND_API_KEY ? new Resend(process.env.RESEND_API_KEY) : null;
 
@@ -141,7 +143,10 @@ function buildPaymentReceivedEmail(data: PaymentNotificationRequest): string {
   `;
 }
 
-export async function POST(request: NextRequest) {
+export const POST = withAuth(async (request: NextRequest, address: string) => {
+  if (!isAdminAddress(address)) {
+    return NextResponse.json({ error: 'Admin wallet required' }, { status: 403 })
+  }
   try {
     const body: PaymentNotificationRequest = await request.json();
 
@@ -204,4 +209,4 @@ export async function POST(request: NextRequest) {
       { status: 500 }
     );
   }
-}
+})
