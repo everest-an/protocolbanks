@@ -218,6 +218,28 @@ Funding collected was positive but taker/entry-exit costs ate it; basis PnL was
 small. Delta-neutral basis is only viable with maker/low fees, scale, and
 careful rebalancing; not a live candidate at our current size.
 
+## Risk overlay: vol targeting + drawdown throttle (2026-12-22)
+
+`backtestBars` options now support `volTargetPct`, `volLookback` (default 168h),
+`drawdownThrottlePct` and `drawdownThrottleScale`; entry notional scales down
+when realized annualized vol exceeds target or when current drawdown exceeds
+the throttle threshold.
+
+Hyperliquid 1h 180d:
+
+| Scenario | mom-filter-rsi-0.6-trend | rules-momentum |
+|---|---|---|
+| Base | -1.28% / DD 10.55% / -0.25 | -9.45% / DD 21.03% / -0.72 |
+| volTarget 30% | -0.45% / DD 6.23% / -0.24 | -1.77% / DD 10.85% / -0.25 |
+| volTarget 40% | -0.10% / DD 7.38% / -0.10 | -2.54% / DD 13.79% / -0.28 |
+| volTarget 50% | -0.12% / DD 8.03% / -0.08 | -4.05% / DD 16.04% / -0.39 |
+| ddThrottle 10% -> 0.5x | -1.37% / DD 10.60% / -0.40 | -6.16% / DD 17.76% / -0.66 |
+| volTarget 40% + ddThrottle 10% | -0.10% / DD 7.38% / -0.10 | -2.25% / DD 12.79% / -0.30 |
+
+Vol targeting materially reduces drawdown/losses (especially raw rules-momentum:
+DD 21% -> 10.9%), but both strategies remain negative; overlay is risk control,
+not alpha.
+
 ## Execution-cost model + stress sensitivity (2026-12-19)
 
 `backtestBars` options now support `feeRate`, `slippageRate` and
