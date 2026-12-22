@@ -10,6 +10,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { agentService, CreateAgentInput, AgentType } from '@/lib/services/agent-service';
 import { withAuth } from '@/lib/middleware/api-auth';
+import { isSafeWebhookUrl } from '@/lib/security/url-safety';
 
 // ============================================
 // POST /api/agents - Create new agent
@@ -42,6 +43,16 @@ export const POST = withAuth(async (req: NextRequest, ownerAddress: string) => {
       if (isNaN(rateLimit) || rateLimit < 1 || rateLimit > 1000) {
         return NextResponse.json(
           { error: 'rate_limit_per_minute must be between 1 and 1000' },
+          { status: 400 }
+        );
+      }
+    }
+
+    // Validate webhook_url if provided (SSRF guard)
+    if (body.webhook_url !== undefined && body.webhook_url !== null) {
+      if (typeof body.webhook_url !== 'string' || !isSafeWebhookUrl(body.webhook_url)) {
+        return NextResponse.json(
+          { error: 'webhook_url must be a public http(s) URL' },
           { status: 400 }
         );
       }
