@@ -8,6 +8,7 @@
 import { type NextRequest, NextResponse } from 'next/server';
 import { WebhookService, type WebhookEvent } from '@/lib/services/webhook-service';
 import { withAuth } from '@/lib/middleware/api-auth';
+import { isSafeWebhookUrl } from '@/lib/security/url-safety';
 
 const webhookService = new WebhookService();
 
@@ -110,14 +111,9 @@ export async function PUT(request: NextRequest, { params }: RouteParams) {
       }
 
       if (url !== undefined) {
-        try {
-          const parsedUrl = new URL(url);
-          if (!['http:', 'https:'].includes(parsedUrl.protocol)) {
-            throw new Error('Invalid protocol');
-          }
-        } catch {
+        if (typeof url !== 'string' || !isSafeWebhookUrl(url)) {
           return NextResponse.json(
-            { error: 'Bad Request', message: 'Invalid URL format' },
+            { error: 'Bad Request', message: 'Invalid URL. Must be a public http(s) URL.' },
             { status: 400 }
           );
         }
