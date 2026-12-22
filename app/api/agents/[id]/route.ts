@@ -11,6 +11,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { agentService, AgentType, UpdateAgentInput } from '@/lib/services/agent-service';
 import { withAuth } from '@/lib/middleware/api-auth';
+import { isSafeWebhookUrl } from '@/lib/security/url-safety';
 
 // ============================================
 // GET /api/agents/[id] - Get agent details
@@ -96,7 +97,15 @@ export async function PUT(
       if (body.description !== undefined) input.description = body.description;
       if (body.type !== undefined) input.type = body.type;
       if (body.avatar_url !== undefined) input.avatar_url = body.avatar_url;
-      if (body.webhook_url !== undefined) input.webhook_url = body.webhook_url;
+      if (body.webhook_url !== undefined) {
+        if (body.webhook_url !== null && (typeof body.webhook_url !== 'string' || !isSafeWebhookUrl(body.webhook_url))) {
+          return NextResponse.json(
+            { error: 'webhook_url must be a public http(s) URL' },
+            { status: 400 }
+          );
+        }
+        input.webhook_url = body.webhook_url;
+      }
       if (body.status !== undefined) input.status = body.status;
       if (body.auto_execute_enabled !== undefined) input.auto_execute_enabled = body.auto_execute_enabled;
       if (body.auto_execute_rules !== undefined) input.auto_execute_rules = body.auto_execute_rules;
