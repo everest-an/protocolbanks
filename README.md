@@ -128,6 +128,7 @@ CI runs the full frontend suite (tsc + jest + lint) and Go tests on every push �
 | [PRD v2 — AI Trading](docs/PRD_V2_AI_TRADING.md) | Product spec: positioning, cockpit, wallet architecture, strategy & risk parameters |
 | [PRD v3 — Agent Commerce](docs/PRD_V3_AGENT_COMMERCE.md) | Phase 3 strategy: PayAI due diligence, control plane, x402/card/wallet combination, roadmap and KPIs |
 | [MCP Server](docs/MCP.md) | Control the trading agent from Claude Desktop / Claude Code / any MCP host |
+| [Builders Hub](https://protocolbanks.com/builders) | Agent Mandate Challenge + Builders Hub: quests, roles, 21-day streak, Builder Path (KOC) |
 | [Usage Guide](https://protocolbanks.com/help) | In-product guide (getting started, cockpit, going live, FAQ) |
 | [Risk Disclosure](https://protocolbanks.com/risk-disclosure) | **Read before live trading** |
 | [Threat Model](docs/SECURITY_THREAT_MODEL.md) | Assets, trust boundaries and known limitations (uncertain orders, ledger drift, key custody) |

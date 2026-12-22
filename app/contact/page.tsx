@@ -43,8 +43,30 @@ export default function ContactPage() {
                 </div>
                 <div>
                   <h3 className="text-base sm:text-lg font-bold text-white mb-1">Socials</h3>
-                  <p className="text-sm sm:text-base text-zinc-400">Twitter: @0xPrococolBank</p>
-                  <p className="text-sm sm:text-base text-zinc-400">GitHub: everest-an/protocolbanks</p>
+                  <p className="text-sm sm:text-base text-zinc-400">
+                    Twitter:{" "}
+                    <a href="https://x.com/0xPrococolBank" target="_blank" rel="noreferrer" className="text-zinc-200 underline underline-offset-2">
+                      @0xPrococolBank
+                    </a>
+                  </p>
+                  <p className="text-sm sm:text-base text-zinc-400">
+                    Discord:{" "}
+                    <a href="https://discord.gg/aBeZEsfXkH" target="_blank" rel="noreferrer" className="text-zinc-200 underline underline-offset-2">
+                      ProtocolBANKS
+                    </a>
+                  </p>
+                  <p className="text-sm sm:text-base text-zinc-400">
+                    Telegram:{" "}
+                    <a href="https://t.me/protocolbanks" target="_blank" rel="noreferrer" className="text-zinc-200 underline underline-offset-2">
+                      @protocolbanks
+                    </a>
+                  </p>
+                  <p className="text-sm sm:text-base text-zinc-400">
+                    GitHub:{" "}
+                    <a href="https://github.com/everest-an/protocolbanks" target="_blank" rel="noreferrer" className="text-zinc-200 underline underline-offset-2">
+                      everest-an/protocolbanks
+                    </a>
+                  </p>
                 </div>
               </div>
 
