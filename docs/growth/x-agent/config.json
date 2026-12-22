@@ -1,26 +1,26 @@
 {
-  "product": "Protocol Bank — a non-custodial AI trading agent on Hyperliquid. The agent gets trading-only rights (it can never withdraw); your worst case is the budget you choose. Paper mode is free, live pays 20% of profits. Every live account is public with real PnL. Also ships a Model Context Protocol server so any chat assistant can read and control the agent, plus an AI advisor model that reviews every entry (veto-only — the risk engine always has the final say).",
+  "product": "Protocol Bank — the control plane for agent commerce. One credential and a server-enforced mandate across commerce, payments, trading and (coming soon) cards. Agents can buy services, accept quotes, deliver proof, pay through x402 or EIP-3009, and trade through a trading-only Hyperliquid wallet. The mandate lives on the key: operations, per-call cap, daily cap, coin allowlist. The model cannot widen it. A 403 is final for that request. Non-custodial: the platform never holds customer funds. Cards are in provider onboarding and are not live yet. Escrow is not live yet. The sandbox gives two disposable keys and a live $1 quote with no wallet: https://www.protocolbanks.com/sandbox",
   "topics": [
-    "AI trading", "Hyperliquid", "perpetual futures", "non-custodial", "AI agents",
-    "agent wallets", "MCP", "trading automation", "risk management", "on-chain transparency"
+    "agent commerce", "agent payments", "x402", "MCP", "AI agents",
+    "non-custodial", "spending limits", "Hyperliquid", "EIP-3009", "agent wallets",
+    "commerce orders", "delivery proof", "developer tools"
   ],
   "github": {
     "user": "everest-an",
-    "repos": ["everest-an/protocolbanks"],
-    "queries": ["hyperliquid trading bot stars:>100", "mcp server stars:>500"],
+    "repos": ["everest-an/protocol-banks---web3"],
+    "queries": ["x402 agent payments stars:>50", "mcp server stars:>500", "agent commerce stars:>50"],
     "max": 6
   },
   "hn": { "max": 10 },
-  "arxiv": { "query": "cat:cs.AI OR cat:cs.CL OR cat:q-fin.TR", "max": 6 },
-  "voice": "Technical, concise, honest. No hype, no emoji spam. First person plural (we). Cite specifics and numbers (Hyperliquid, agent-wallet model, risk caps, real PnL). Never invent facts. Never mention private/unreleased work. Never give financial advice and never promise returns — say plainly that trading can lose the entire budget.",
+  "arxiv": { "query": "cat:cs.AI OR cat:cs.CL OR cat:cs.MA", "max": 6 },
+  "voice": "Technical, concise, honest. No hype, no emoji spam. Lead with a specific claim in the first eight words. Use concrete nouns: x402, EIP-3009, MCP, USDC, Hyperliquid, Claude, Cursor, LangChain, Vercel AI SDK. Cite only real, reproducible facts. Never invent users, volume, revenue or customers. Never say no-limit, whitelist, guaranteed returns, token, airdrop or passive income. Never say cards or escrow are live. Trading can lose the entire budget; say so plainly. The product is a control plane, not a fund, not a strategy, not a bank.",
   "x": {
     "handle": "0xPrococolBank",
     "max_chars": 280,
     "posts_per_run": 1,
     "track_accounts": [
-      "HyperliquidX", "dYdX", "AerodromeFi", "morpho_org", "jito_sol",
-      "DriftProtocol", "base", "chainlink"
+      "CoinbaseDev", "CloudflareDev", "LangChainAI", "vercel", "HyperliquidX", "base", "AnthropicAI"
     ],
-    "_track_accounts_note": "Starter list — run `node x-engage.mjs --resolve` to verify each handle, then prune to the 5K-50K follower band (replies on bigger accounts get buried) and add Hyperliquid-ecosystem builders as they appear."
+    "_track_accounts_note": "Run `node x-engage.mjs --resolve` to verify each handle before building a List. Keep the 5K-50K follower band where possible; replies on larger accounts get buried."
   }
 }

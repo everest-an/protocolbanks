@@ -154,6 +154,15 @@ export function Footer() {
             <ul className="space-y-3 sm:space-y-4 text-xs sm:text-sm text-muted-foreground">
               <li>
                 <Link
+                  href="/builders"
+                  className="flex items-center gap-2 hover:text-foreground transition-colors active:text-foreground"
+                >
+                  <Terminal className="w-3 h-3 sm:w-4 sm:h-4 shrink-0" />
+                  Builder Challenge
+                </Link>
+              </li>
+              <li>
+                <Link
                   href="https://github.com/everest-an/protocolbanks-sdk"
                   target="_blank"
                   className="flex items-center gap-2 hover:text-foreground transition-colors active:text-foreground"

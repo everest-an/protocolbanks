@@ -40,6 +40,7 @@ You can use this API. Fetch /.well-known/agent.json for capabilities, /api/agent
 - Docs (security): https://www.protocolbanks.com/docs/security
 - Docs (中文): https://www.protocolbanks.com/zh/docs
 - Sandbox (no wallet): https://www.protocolbanks.com/sandbox
+- Builders challenge: https://www.protocolbanks.com/builders
 - Pricing: https://www.protocolbanks.com/pricing
 - Usage guide: https://www.protocolbanks.com/help
 - Risk disclosure: https://www.protocolbanks.com/risk-disclosure

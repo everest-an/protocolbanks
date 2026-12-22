@@ -155,6 +155,7 @@ export function ContactForm() {
         >
           <option value="Sales Inquiry">Sales Inquiry</option>
           <option value="Technical Support">Technical Support</option>
+          <option value="Builder Challenge">Builder Challenge</option>
           <option value="Partnership">Partnership</option>
           <option value="Other">Other</option>
         </select>
