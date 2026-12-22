@@ -146,13 +146,21 @@ export const POST = withAuth(async (request: NextRequest, callerAddress: string)
  * GET /api/x402/settle?authorizationId=xxx
  * Get settlement status for an authorization
  */
-export async function GET(request: NextRequest) {
+export const GET = withAuth(async (request: NextRequest, callerAddress: string) => {
   try {
     const { searchParams } = new URL(request.url)
     const authorizationId = searchParams.get("authorizationId")
 
     if (!authorizationId) {
       return NextResponse.json({ error: "authorizationId required" }, { status: 400 })
+    }
+
+    const auth = await prisma.x402Authorization.findFirst({
+      where: { id: authorizationId },
+      select: { from_address: true },
+    })
+    if (!auth || auth.from_address.toLowerCase() !== callerAddress.toLowerCase()) {
+      return NextResponse.json({ error: "Settlement not found" }, { status: 404 })
     }
 
     const settlement = await prisma.x402Settlement.findFirst({
@@ -168,4 +176,4 @@ export async function GET(request: NextRequest) {
     console.error("[x402] Get settlement error:", error)
     return NextResponse.json({ error: "Failed to retrieve settlement" }, { status: 500 })
   }
-}
+})
