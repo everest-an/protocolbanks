@@ -8,6 +8,7 @@
 
 import { randomUUID, createHmac, timingSafeEqual } from 'crypto';
 import { prisma } from '@/lib/prisma';
+import { isSafeWebhookUrl } from '@/lib/security/url-safety';
 
 // ============================================
 // Types
@@ -287,6 +288,10 @@ export class AgentWebhookService {
     const useRealDelivery = process.env.WEBHOOK_REAL_DELIVERY === 'true'
 
     if (useRealDelivery) {
+      if (!isSafeWebhookUrl(url)) {
+        console.error('[WebhookService] Refusing unsafe delivery URL')
+        return { ok: false, status: 400 }
+      }
       try {
         const controller = new AbortController()
         const timeoutId = setTimeout(() => controller.abort(), 10000) // 10s timeout
