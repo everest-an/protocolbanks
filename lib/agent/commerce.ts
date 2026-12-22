@@ -3,6 +3,8 @@ import { verifyMessage } from "viem"
 import { prisma } from "@/lib/prisma"
 import { webhookTriggerService } from "@/lib/services/webhook-trigger-service"
 import type { WebhookEvent } from "@/lib/services/webhook-service"
+import { resolveChain } from "@/lib/agent/pay"
+import { verifyErc20TransferOnChain } from "@/lib/x402/onchain-verify"
 
 const EVM_ADDRESS = /^0x[a-fA-F0-9]{40}$/
 const HASH = /^(0x[a-fA-F0-9]{64}|sha256:[a-fA-F0-9]{64})$/
@@ -400,9 +402,31 @@ export async function refundOrder(owner: string, id: string, txHash: string) {
   if (row.seller_address !== owner.toLowerCase()) throw new CommerceError(403, "only the seller can refund")
   if (row.status !== "paid") throw new CommerceError(409, `order is ${row.status}`)
   if (!/^0x[a-fA-F0-9]{64}$/.test(txHash)) throw new CommerceError(400, "txHash must be a transaction hash")
-  const updated = await prisma.agentOrder.update({
-    where: { id },
-    data: { status: "refunded", refund_tx_hash: txHash },
+  const chain = resolveChain(row.chain)
+  if (!chain) throw new CommerceError(400, "refund requires a supported EVM chain for on-chain verification")
+  const verified = await verifyErc20TransferOnChain({
+    chainId: chain.chainId,
+    txHash,
+    tokenSymbol: row.token,
+    from: row.seller_address,
+    to: row.buyer_address,
+    amount: String(row.amount_usd),
+  })
+  if (!verified.ok) {
+    throw new CommerceError(400, `refund transfer not verified: ${verified.reason}`)
+  }
+  const normalizedHash = txHash.toLowerCase()
+  const updated = await prisma.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${`refund:${normalizedHash}`})::bigint)`
+    const reused = await tx.agentOrder.findFirst({
+      where: { refund_tx_hash: normalizedHash, NOT: { id } },
+      select: { id: true },
+    })
+    if (reused) throw new CommerceError(409, "refund transaction already used")
+    return tx.agentOrder.update({
+      where: { id },
+      data: { status: "refunded", refund_tx_hash: normalizedHash },
+    })
   })
   const view = orderView(updated)
   notify([updated.buyer_address, updated.seller_address], "commerce.order_refunded", view)
