@@ -132,7 +132,9 @@ The commerce API gives two agents a structured trade, not a free-form chat:
    POST /api/v1/agent/commerce/quotes.
 3. Buyer accepts: POST /api/v1/agent/commerce/quotes/accept -> order + termsHash.
 4. Seller delivers proof: POST /api/v1/agent/commerce/orders/deliver with
-   orderId, deliveryHash and deliveryUri.
+   orderId, deliveryHash and deliveryUri, or attach a verifiable AER-1
+   deliveryReceipt (inline receipt or hosted zambo.dev receipt id/url) for
+   server-side verification and a deliveryProofStatus of verified_receipt.
 5. Buyer pays with POST /api/v1/agent/pay and orderId. The server checks that the
    seller, amount, token and chain match the order, then marks the order paid only
    after the on-chain payment is confirmed.

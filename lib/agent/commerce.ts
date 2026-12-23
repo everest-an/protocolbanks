@@ -1,6 +1,13 @@
 import { createHash } from "crypto"
 import { verifyMessage } from "viem"
 import { prisma } from "@/lib/prisma"
+import {
+  DeliveryReceiptError,
+  hashesMatch,
+  normalizeReceiptHash,
+  verifyDeliveryReceipt,
+  type NormalizedDeliveryReceipt,
+} from "@/lib/agent/delivery-receipt"
 import { webhookTriggerService } from "@/lib/services/webhook-trigger-service"
 import type { WebhookEvent } from "@/lib/services/webhook-service"
 
@@ -114,6 +121,7 @@ export function quoteView(row: any) {
 }
 
 export function orderView(row: any) {
+  const deliveryReceipt = (row.delivery_receipt ?? null) as NormalizedDeliveryReceipt | null
   return {
     id: row.id,
     quoteId: row.quote_id,
@@ -130,6 +138,13 @@ export function orderView(row: any) {
     deliveryHash: row.delivery_hash,
     deliveryUri: row.delivery_uri,
     deliverySignature: row.delivery_signature,
+    deliveryReceipt,
+    deliveryProofStatus:
+      deliveryReceipt?.verification?.integrity === "verified"
+        ? "verified_receipt"
+        : row.delivery_hash
+          ? "self_reported"
+          : null,
     disputeReason: row.dispute_reason,
     refundTxHash: row.refund_tx_hash,
     createdAt: row.created_at.toISOString(),
@@ -330,12 +345,32 @@ export async function deliverOrder(owner: string, id: string, input: Record<stri
   if (!["accepted", "paid", "payment_pending"].includes(row.status)) {
     throw new CommerceError(409, `order is ${row.status}`)
   }
-  const deliveryHash = text(input.deliveryHash, "deliveryHash")
+  let deliveryReceipt: NormalizedDeliveryReceipt | null = null
+  if (input.deliveryReceipt !== undefined && input.deliveryReceipt !== null) {
+    try {
+      deliveryReceipt = await verifyDeliveryReceipt(input.deliveryReceipt)
+    } catch (error) {
+      if (error instanceof DeliveryReceiptError) throw new CommerceError(error.status, error.message)
+      throw error
+    }
+  }
+
+  const rawDeliveryHash = typeof input.deliveryHash === "string" ? input.deliveryHash.trim() : ""
+  const deliveryHash = rawDeliveryHash || deliveryReceipt?.outputHash || ""
+  if (!deliveryHash) {
+    throw new CommerceError(400, "deliveryHash is required (or provide deliveryReceipt with an outputHash)")
+  }
   if (!HASH.test(deliveryHash)) throw new CommerceError(400, "deliveryHash must be a sha256 hash")
-  const deliveryUri = typeof input.deliveryUri === "string" ? input.deliveryUri.slice(0, 1000) : null
+  if (deliveryReceipt && !hashesMatch(deliveryHash, deliveryReceipt.outputHash)) {
+    throw new CommerceError(400, "deliveryHash must match deliveryReceipt.outputHash")
+  }
+  const storedDeliveryHash = rawDeliveryHash ? deliveryHash : normalizeReceiptHash(deliveryHash) || deliveryHash
+
+  const inputUri = typeof input.deliveryUri === "string" && input.deliveryUri.trim() ? input.deliveryUri.trim() : null
+  const deliveryUri = (inputUri || deliveryReceipt?.url || deliveryReceipt?.verifyUrl || null)?.slice(0, 1000) ?? null
   const deliverySignature = typeof input.deliverySignature === "string" ? input.deliverySignature.trim() : null
   if (deliverySignature) {
-    const message = `Protocol Bank delivery\norder:${id}\ndeliveryHash:${deliveryHash}`
+    const message = `Protocol Bank delivery\norder:${id}\ndeliveryHash:${storedDeliveryHash}`
     const valid = await verifyMessage({
       address: row.seller_address as `0x${string}`,
       message,
@@ -347,9 +382,10 @@ export async function deliverOrder(owner: string, id: string, input: Record<stri
     where: { id },
     data: {
       status: row.status === "payment_pending" ? "payment_pending" : "delivered",
-      delivery_hash: deliveryHash,
+      delivery_hash: storedDeliveryHash,
       delivery_uri: deliveryUri,
       delivery_signature: deliverySignature,
+      delivery_receipt: (deliveryReceipt ?? null) as never,
       delivered_at: new Date(),
     },
   })

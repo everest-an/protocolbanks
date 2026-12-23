@@ -933,18 +933,45 @@
                     "type": "string"
                   },
                   "deliveryHash": {
-                    "type": "string"
+                    "type": "string",
+                    "description": "sha256 or 0x hash of the delivery. Optional when deliveryReceipt supplies outputHash; must match it when both are provided."
                   },
                   "deliveryUri": {
                     "type": "string"
                   },
                   "deliverySignature": {
                     "type": "string"
+                  },
+                  "deliveryReceipt": {
+                    "type": "object",
+                    "description": "Optional verifiable AER-1 delivery receipt. The server verifies it before marking the order delivered.",
+                    "properties": {
+                      "format": {
+                        "type": "string",
+                        "enum": [
+                          "aer1"
+                        ]
+                      },
+                      "receipt": {
+                        "type": "object",
+                        "description": "Raw AER-1 receipt object (canonical_bytes + output_hash + metadata). Also accepts a raw MCP result with _receipt."
+                      },
+                      "id": {
+                        "type": "string",
+                        "description": "Hosted zambo.dev receipt UUID."
+                      },
+                      "url": {
+                        "type": "string",
+                        "description": "Hosted zambo.dev receipt URL, e.g. https://zambo.dev/run/<uuid>."
+                      }
+                    },
+                    "required": [
+                      "format"
+                    ]
                   }
                 },
                 "required": [
-                  "orderId",
-                  "deliveryHash"
+                  "orderId"
                 ]
               }
             }
@@ -952,7 +979,7 @@
         },
         "responses": {
           "200": {
-            "description": "Order delivered",
+            "description": "Order delivered; response order includes deliveryProofStatus and deliveryReceipt",
             "content": {
               "application/json": {
                 "schema": {
@@ -972,6 +999,9 @@
           },
           "409": {
             "description": "State conflict"
+          },
+          "422": {
+            "description": "Delivery receipt verification failed"
           }
         }
       }

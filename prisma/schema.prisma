@@ -373,6 +373,7 @@ model AgentOrder {
   delivery_hash  String?
   delivery_uri   String?
   delivery_signature String?
+  delivery_receipt Json?
   dispute_reason String?
   refund_tx_hash String?
   created_at     DateTime  @default(now())

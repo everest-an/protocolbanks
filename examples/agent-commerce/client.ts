@@ -44,13 +44,32 @@ export async function acceptQuote(key: string, quoteId: string) {
   return parse<{ order: { id: string; status: string } }>(response)
 }
 
-export async function deliverOrder(key: string, orderId: string, deliveryHash: string, deliveryUri?: string) {
+export async function deliverOrder(
+  key: string,
+  orderId: string,
+  deliveryHash?: string,
+  deliveryUri?: string,
+  deliveryReceipt?: unknown,
+) {
   const response = await fetch(`${BASE}/api/v1/agent/commerce/orders/deliver`, {
     method: "POST",
     headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
-    body: JSON.stringify({ orderId, deliveryHash, deliveryUri }),
+    body: JSON.stringify({
+      orderId,
+      ...(deliveryHash ? { deliveryHash } : {}),
+      ...(deliveryUri ? { deliveryUri } : {}),
+      ...(deliveryReceipt ? { deliveryReceipt } : {}),
+    }),
   })
-  return parse<{ order: { id: string; status: string; deliveryHash: string } }>(response)
+  return parse<{
+    order: {
+      id: string
+      status: string
+      deliveryHash: string
+      deliveryProofStatus?: "verified_receipt" | "self_reported" | null
+      deliveryReceipt?: unknown
+    }
+  }>(response)
 }
 
 export async function listOrders(key: string) {
