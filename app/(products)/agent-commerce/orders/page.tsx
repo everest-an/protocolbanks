@@ -61,6 +61,20 @@ interface Order {
   paymentId: string | null
   deliveryHash: string | null
   deliveryUri: string | null
+  deliveryProofStatus?: "verified_receipt" | "self_reported" | null
+  deliveryReceipt?: {
+    format: string
+    provider?: string
+    id?: string
+    url?: string | null
+    outputHash?: string
+    verification?: {
+      integrity?: string
+      hostedVerificationStatus?: string | null
+      metadataBinding?: string | null
+      provenanceBinding?: string | null
+    }
+  } | null
   createdAt: string
   deliveredAt: string | null
   paidAt: string | null
@@ -91,7 +105,7 @@ export default function AgentCommerceOrdersPage() {
   const [deliverOpen, setDeliverOpen] = useState<Order | null>(null)
   const [serviceForm, setServiceForm] = useState({ name: "", description: "", category: "", endpoint: "", priceUsd: "0.01", token: "USDC", chain: "base" })
   const [quoteForm, setQuoteForm] = useState({ serviceId: "", buyer: "", scope: "", amountUsd: "", deliveryDue: "" })
-  const [deliverForm, setDeliverForm] = useState({ deliveryHash: "", deliveryUri: "" })
+  const [deliverForm, setDeliverForm] = useState({ deliveryHash: "", deliveryUri: "", deliveryReceipt: "" })
 
   const headers = useMemo(() => authHeaders(address ?? undefined, { "Content-Type": "application/json" }), [address])
 
@@ -223,10 +237,20 @@ export default function AgentCommerceOrdersPage() {
     if (!deliverOpen) return
     setBusy(deliverOpen.id)
     try {
-      await post("/api/commerce/orders/deliver", { orderId: deliverOpen.id, ...deliverForm })
+      const receiptRef = deliverForm.deliveryReceipt.trim()
+      const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(receiptRef)
+      const deliveryReceipt = receiptRef
+        ? { format: "aer1", ...(isUuid ? { id: receiptRef } : { url: receiptRef }) }
+        : undefined
+      await post("/api/commerce/orders/deliver", {
+        orderId: deliverOpen.id,
+        ...(deliverForm.deliveryHash.trim() ? { deliveryHash: deliverForm.deliveryHash.trim() } : {}),
+        ...(deliverForm.deliveryUri.trim() ? { deliveryUri: deliverForm.deliveryUri.trim() } : {}),
+        ...(deliveryReceipt ? { deliveryReceipt } : {}),
+      })
       setDeliverOpen(null)
-      setDeliverForm({ deliveryHash: "", deliveryUri: "" })
-      toast({ title: "Delivery recorded" })
+      setDeliverForm({ deliveryHash: "", deliveryUri: "", deliveryReceipt: "" })
+      toast({ title: deliveryReceipt ? "Delivery recorded with verified receipt" : "Delivery recorded" })
       await load()
     } catch (error) {
       toast({ title: "Could not record delivery", description: error instanceof Error ? error.message : "Try again", variant: "destructive" })
@@ -302,7 +326,37 @@ export default function AgentCommerceOrdersPage() {
                     <p className="mt-2 text-lg font-semibold">${Number(order.amountUsd).toFixed(2)} <span className="text-sm font-normal text-muted-foreground">{order.token}</span></p>
                     <p className="mt-1 text-sm text-muted-foreground">{order.scope}</p>
                     <p className="mt-2 font-mono text-[11px] text-muted-foreground">{short(order.buyer)} → {short(order.seller)}</p>
-                    {order.deliveryHash ? <p className="mt-2 truncate text-xs text-muted-foreground">Delivery: {order.deliveryHash}</p> : null}
+                    {order.deliveryHash ? (
+                      <p className="mt-2 truncate text-xs text-muted-foreground">
+                        Delivery: {order.deliveryHash}
+                        {order.deliveryProofStatus === "verified_receipt"
+                          ? " · verified receipt"
+                          : order.deliveryProofStatus === "self_reported"
+                            ? " · self-reported"
+                            : ""}
+                      </p>
+                    ) : null}
+                    {order.deliveryReceipt ? (
+                      <p className="mt-1 truncate text-xs text-muted-foreground">
+                        Receipt: {order.deliveryReceipt.format} · {order.deliveryReceipt.provider || "inline"} ·{" "}
+                        {order.deliveryReceipt.verification?.hostedVerificationStatus ||
+                          order.deliveryReceipt.verification?.integrity ||
+                          "verified"}
+                        {order.deliveryReceipt.url ? (
+                          <>
+                            {" · "}
+                            <a
+                              href={order.deliveryReceipt.url}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="underline underline-offset-2"
+                            >
+                              verify
+                            </a>
+                          </>
+                        ) : null}
+                      </p>
+                    ) : null}
                   </div>
                   <div className="flex flex-wrap gap-2 sm:justify-end">
                     {isBuyer(order) && ["accepted", "delivered"].includes(order.status) ? (
@@ -396,9 +450,13 @@ export default function AgentCommerceOrdersPage() {
 
       <Dialog open={!!deliverOpen} onOpenChange={(open) => !open && setDeliverOpen(null)}>
         <DialogContent>
-          <DialogHeader><DialogTitle>Record delivery</DialogTitle><DialogDescription>Submit a SHA-256 hash of the deliverable. The buyer will release/complete the order.</DialogDescription></DialogHeader>
-          <div className="space-y-3"><div><Label>Delivery hash</Label><Input value={deliverForm.deliveryHash} onChange={(e) => setDeliverForm((f) => ({ ...f, deliveryHash: e.target.value }))} placeholder="sha256:..." /></div><div><Label>Delivery URI</Label><Input value={deliverForm.deliveryUri} onChange={(e) => setDeliverForm((f) => ({ ...f, deliveryUri: e.target.value }))} placeholder="https://..." /></div></div>
-          <DialogFooter><Button onClick={deliverOrder} disabled={busy === deliverOpen?.id || !deliverForm.deliveryHash}>Record delivery</Button></DialogFooter>
+          <DialogHeader><DialogTitle>Record delivery</DialogTitle><DialogDescription>Submit a SHA-256 hash of the deliverable, or attach a verifiable AER-1 receipt (zambo.dev receipt URL/ID). The server verifies the receipt before marking the order delivered.</DialogDescription></DialogHeader>
+          <div className="space-y-3">
+            <div><Label>Delivery hash</Label><Input value={deliverForm.deliveryHash} onChange={(e) => setDeliverForm((f) => ({ ...f, deliveryHash: e.target.value }))} placeholder="sha256:... (optional when a receipt is attached)" /></div>
+            <div><Label>AER-1 receipt URL or ID (optional)</Label><Input value={deliverForm.deliveryReceipt} onChange={(e) => setDeliverForm((f) => ({ ...f, deliveryReceipt: e.target.value }))} placeholder="https://zambo.dev/run/<uuid> or <uuid>" /></div>
+            <div><Label>Delivery URI</Label><Input value={deliverForm.deliveryUri} onChange={(e) => setDeliverForm((f) => ({ ...f, deliveryUri: e.target.value }))} placeholder="https://..." /></div>
+          </div>
+          <DialogFooter><Button onClick={deliverOrder} disabled={busy === deliverOpen?.id || (!deliverForm.deliveryHash.trim() && !deliverForm.deliveryReceipt.trim())}>Record delivery</Button></DialogFooter>
         </DialogContent>
       </Dialog>
     </div>
