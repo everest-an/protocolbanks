@@ -237,7 +237,12 @@ export async function PUT(
           const baseUrl = process.env.NEXT_PUBLIC_APP_URL || "https://protocol-banks.vercel.app"
           await fetch(`${baseUrl}/api/notifications/vendor-address-change`, {
             method: "POST",
-            headers: { "Content-Type": "application/json" },
+            headers: {
+              "Content-Type": "application/json",
+              ...(process.env.INTERNAL_API_SECRET
+                ? { "x-internal-secret": process.env.INTERNAL_API_SECRET }
+                : {}),
+            },
             body: JSON.stringify({
               ownerAddress: ownerValidation.checksummed!,
               ownerEmail: existing.email || existing.contact_email,

@@ -1,5 +1,5 @@
 import { type NextRequest, NextResponse } from "next/server"
-import { prisma } from "@/lib/prisma"
+import { prisma, scopedTransaction } from "@/lib/prisma"
 import { withAuth } from "@/lib/middleware/api-auth"
 import { verifyErc20TransferOnChain } from "@/lib/x402/onchain-verify"
 
@@ -32,17 +32,32 @@ export const POST = withAuth(async (request: NextRequest, callerAddress: string)
       return NextResponse.json({ error: "Missing required fields" }, { status: 400 })
     }
 
-    // Prove the settlement on-chain before recording it. This endpoint used to
-    // trust `transactionHash` as given, so any caller with a SIWE session could
-    // book a "completed" settlement (and flag the authorization settled) without
-    // a transaction existing.
+    const auth = await prisma.x402Authorization.findFirst({ where: { id: authorizationId } })
+    if (!auth) {
+      return NextResponse.json({ error: "Authorization not found" }, { status: 404 })
+    }
+    if (auth.from_address.toLowerCase() !== callerAddress.toLowerCase()) {
+      return NextResponse.json({ error: "Only the paying wallet can settle this authorization" }, { status: 403 })
+    }
+    if (
+      Number(chainId) !== auth.chain_id ||
+      String(token).toUpperCase() !== auth.token.toUpperCase() ||
+      from.toLowerCase() !== auth.from_address.toLowerCase() ||
+      to.toLowerCase() !== auth.payment_address.toLowerCase() ||
+      Math.abs(Number(amount) - Number(auth.amount)) > 0.000001
+    ) {
+      return NextResponse.json({ error: "Settlement does not match the authorization" }, { status: 400 })
+    }
+
+    // Prove the settlement on-chain before recording it. Bind the proof to the
+    // stored authorization fields, not caller-supplied body values.
     const onchain = await verifyErc20TransferOnChain({
-      chainId,
+      chainId: auth.chain_id,
       txHash: transactionHash,
-      tokenSymbol: token,
-      from,
-      to,
-      amount,
+      tokenSymbol: auth.token,
+      from: auth.from_address,
+      to: auth.payment_address,
+      amount: auth.amount,
     })
     if (!onchain.ok) {
       return NextResponse.json(
@@ -51,54 +66,56 @@ export const POST = withAuth(async (request: NextRequest, callerAddress: string)
       )
     }
 
-    // Replay protection: one transaction may back only one settlement.
-    const alreadySettled = await prisma.x402Settlement.findFirst({
-      where: { transaction_hash: transactionHash },
-    })
-    if (alreadySettled) {
-      return NextResponse.json({ error: "Transaction hash already settled" }, { status: 409 })
-    }
-
     // Check if using Base chain (CDP settlement - 0 fee)
-    const isBaseChain = chainId === BASE_CHAIN_ID
+    const isBaseChain = auth.chain_id === BASE_CHAIN_ID
     const settlementMethod = isBaseChain ? "CDP" : "RELAYER"
 
     // Calculate fee (0 for Base chain, 0.1% for others)
-    const amountNum = Number.parseFloat(amount)
+    const amountNum = Number.parseFloat(String(auth.amount))
     const fee = isBaseChain ? 0 : amountNum * 0.001
 
-    // Record the settlement
-    let settlement: any = null
+    // Replay protection + recording + authorization update are atomic.
+    let settlement: { id: string } | null
+    let replay = false
     try {
-      settlement = await prisma.x402Settlement.create({
-        data: {
-          authorization_id: authorizationId,
-          transaction_hash: transactionHash,
-          chain_id: chainId,
-          amount: amountNum,
-          fee,
-          token,
-          from_address: from.toLowerCase(),
-          to_address: to.toLowerCase(),
-          settlement_method: settlementMethod,
-          status: "completed",
-          settled_at: new Date(),
-        },
+      settlement = await scopedTransaction(async (tx) => {
+        await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${`x402-settle:${transactionHash.toLowerCase()}`})::bigint)`
+        const alreadySettled = await tx.x402Settlement.findFirst({
+          where: { transaction_hash: transactionHash },
+          select: { id: true },
+        })
+        if (alreadySettled) {
+          replay = true
+          return null
+        }
+        const created = await tx.x402Settlement.create({
+          data: {
+            authorization_id: auth.id,
+            transaction_hash: transactionHash,
+            chain_id: auth.chain_id,
+            amount: amountNum,
+            fee,
+            token: auth.token,
+            from_address: auth.from_address.toLowerCase(),
+            to_address: auth.payment_address.toLowerCase(),
+            settlement_method: settlementMethod,
+            status: "completed",
+            settled_at: new Date(),
+          },
+          select: { id: true },
+        })
+        await tx.x402Authorization.update({
+          where: { id: auth.id },
+          data: { status: "settled" },
+        })
+        return created
       })
     } catch (settleError) {
-      // If table doesn't exist, still return success (demo mode)
       console.error("[x402] Settlement recording error:", settleError)
+      return NextResponse.json({ error: "Settlement recording failed" }, { status: 500 })
     }
-
-    // Update authorization status
-    try {
-      await prisma.x402Authorization.update({
-        where: { id: authorizationId },
-        data: { status: "settled" },
-      })
-    } catch (updateError) {
-      // Authorization may not exist in some cases
-      console.error("[x402] Authorization update error:", updateError)
+    if (replay || !settlement) {
+      return NextResponse.json({ error: "Transaction hash already settled" }, { status: 409 })
     }
 
     return NextResponse.json({
@@ -129,13 +146,21 @@ export const POST = withAuth(async (request: NextRequest, callerAddress: string)
  * GET /api/x402/settle?authorizationId=xxx
  * Get settlement status for an authorization
  */
-export async function GET(request: NextRequest) {
+export const GET = withAuth(async (request: NextRequest, callerAddress: string) => {
   try {
     const { searchParams } = new URL(request.url)
     const authorizationId = searchParams.get("authorizationId")
 
     if (!authorizationId) {
       return NextResponse.json({ error: "authorizationId required" }, { status: 400 })
+    }
+
+    const auth = await prisma.x402Authorization.findFirst({
+      where: { id: authorizationId },
+      select: { from_address: true },
+    })
+    if (!auth || auth.from_address.toLowerCase() !== callerAddress.toLowerCase()) {
+      return NextResponse.json({ error: "Settlement not found" }, { status: 404 })
     }
 
     const settlement = await prisma.x402Settlement.findFirst({
@@ -151,4 +176,4 @@ export async function GET(request: NextRequest) {
     console.error("[x402] Get settlement error:", error)
     return NextResponse.json({ error: "Failed to retrieve settlement" }, { status: 500 })
   }
-}
+})

@@ -134,7 +134,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ success: true, order, checkout_url: checkoutUrl }, { status: 201, headers: NO_STORE_HEADERS })
   } catch (error: any) {
     console.error("[API] Order creation error:", error)
-    return NextResponse.json({ error: error.message || "Internal server error" }, { status: 500 })
+    return NextResponse.json({ error: "Internal server error" }, { status: 500 })
   }
 }
 
@@ -206,6 +206,6 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ success: true, orders, total, limit, offset }, { headers: NO_STORE_HEADERS })
   } catch (error: any) {
     console.error("[API] Orders fetch error:", error)
-    return NextResponse.json({ error: error.message || "Internal server error" }, { status: 500, headers: NO_STORE_HEADERS })
+    return NextResponse.json({ error: "Internal server error" }, { status: 500, headers: NO_STORE_HEADERS })
   }
 }

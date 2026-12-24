@@ -4,7 +4,7 @@ import { withAgentAuth, type AgentRequest } from "@/lib/agent/auth"
 import { evaluatePolicy } from "@/lib/agent/policy"
 import { budgetService } from "@/lib/services/budget-service"
 import { agentActivityService } from "@/lib/services/agent-activity-service"
-import { recordEvent } from "@/lib/analytics/record-event"
+import { commitAgentSpend, releaseAgentSpend, reserveAgentSpend } from "@/lib/agent/spend"
 import { verifyPaymentAuthorization } from "@/lib/agent/pay"
 import { getTokenAddress } from "@/lib/erc3009"
 import { submitTransferWithAuthorization } from "@/lib/services/relayer-submit"
@@ -205,6 +205,16 @@ async function handler(request: AgentRequest) {
     return NextResponse.json({ ok: false, error: allowed.reason }, { status: 403 })
   }
 
+  const spendReservation = await reserveAgentSpend({
+    wallet: request.ownerAddress as string,
+    amountUsd: priceUsd,
+    dailyCapUsd: policy.dailyCapUsd,
+  })
+  if (!spendReservation.ok) {
+    return NextResponse.json({ ok: false, error: spendReservation.reason }, { status: 403 })
+  }
+  const reservationId = spendReservation.reservationId
+
   const agentId = request.agentId
   const xPayment = request.headers.get("x-payment")
   let budgetId: string | undefined
@@ -213,11 +223,17 @@ async function handler(request: AgentRequest) {
 
   if (xPayment) {
     const settled = await settleX402(xPayment, request.ownerAddress as string, priceUsd)
-    if (!settled.ok) return NextResponse.json({ ok: false, error: settled.error, code: "x402_settlement_failed" }, { status: settled.status })
+    if (!settled.ok) {
+      await releaseAgentSpend(reservationId).catch(() => {})
+      return NextResponse.json({ ok: false, error: settled.error, code: "x402_settlement_failed" }, { status: settled.status })
+    }
     x402Receipt = { txHash: settled.txHash, paymentId: settled.paymentId }
   } else if (agentId) {
     const availability = await budgetService.checkAvailability(agentId, priceUsd.toFixed(6), "USDC")
-    if (!availability.available || !availability.budget) return paymentRequired(priceUsd)
+    if (!availability.available || !availability.budget) {
+      await releaseAgentSpend(reservationId).catch(() => {})
+      return paymentRequired(priceUsd)
+    }
     budgetId = availability.budget.id
   }
 
@@ -242,19 +258,18 @@ async function handler(request: AgentRequest) {
 
     const remainingTodayUsd = Number(Math.max(0, policy.dailyCapUsd - spent - priceUsd).toFixed(2))
 
-    await recordEvent({
-      name: "agent_op",
-      wallet: request.ownerAddress as string,
-      path: "/api/v1/agent/llm",
+    await commitAgentSpend(reservationId, {
+      notionalUsd: priceUsd,
       props: {
         op: "llm",
         kind: "openrouter",
-        notionalUsd: priceUsd,
         model: result.model,
         provider: result.provider,
         usage: result.usage,
         budgetId,
       },
+    }).catch((error) => {
+      console.error("[agent/llm] spend commit failed:", error)
     })
 
     if (agentId) {
@@ -291,6 +306,7 @@ async function handler(request: AgentRequest) {
       },
     })
   } catch (error) {
+    await releaseAgentSpend(reservationId).catch(() => {})
     if (error instanceof OpenRouterError) {
       return NextResponse.json({ ok: false, error: error.message, code: error.code }, { status: error.status })
     }

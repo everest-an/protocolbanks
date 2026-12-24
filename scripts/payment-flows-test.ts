@@ -728,7 +728,7 @@ async function remainingFlow(token: string, testWallet: string) {
     method: "POST",
     body: { txHash: "0x" + "0".repeat(64), paymentData: { amount: "1" } },
   })
-  expectStatus("payment/retry-queue", "refuses a bogus retry", retry, [200, 202, 400, 404, 409])
+  expectStatus("payment/retry-queue", "refuses a bogus retry", retry, [200, 202, 400, 401, 403, 404, 409])
 
   // Cross-chain quote (provider-backed; a query with no provider should refuse).
   const bridge = await api("/api/cross-chain", {

@@ -7,6 +7,7 @@
 import { type NextRequest, NextResponse } from 'next/server';
 import { WebhookService, type WebhookEvent } from '@/lib/services/webhook-service';
 import { withAuth } from '@/lib/middleware/api-auth';
+import { isSafeWebhookUrl } from '@/lib/security/url-safety';
 
 const webhookService = new WebhookService();
 
@@ -57,15 +58,10 @@ export const POST = withAuth(async (request: NextRequest, ownerAddress: string) 
       );
     }
 
-    // Validate URL format
-    try {
-      const parsedUrl = new URL(url);
-      if (!['http:', 'https:'].includes(parsedUrl.protocol)) {
-        throw new Error('Invalid protocol');
-      }
-    } catch {
+    // Validate URL format and reject localhost/private targets (SSRF guard)
+    if (!isSafeWebhookUrl(url)) {
       return NextResponse.json(
-        { error: 'Bad Request', message: 'Invalid URL format. Must be http or https.' },
+        { error: 'Bad Request', message: 'Invalid URL. Must be a public http(s) URL.' },
         { status: 400 }
       );
     }

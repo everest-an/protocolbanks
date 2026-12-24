@@ -7,6 +7,7 @@
 
 import { type NextRequest, NextResponse } from "next/server"
 import { Resend } from "resend"
+import { timingSafeEqual } from "node:crypto"
 
 const resend = process.env.RESEND_API_KEY ? new Resend(process.env.RESEND_API_KEY) : null
 
@@ -91,7 +92,19 @@ function buildAddressChangeEmail(data: AddressChangeNotificationRequest): string
 </html>`
 }
 
+function hasValidInternalSecret(request: NextRequest): boolean {
+  const expected = process.env.INTERNAL_API_SECRET
+  const provided = request.headers.get("x-internal-secret")
+  if (!expected || !provided) return false
+  const a = Buffer.from(expected)
+  const b = Buffer.from(provided)
+  return a.length === b.length && timingSafeEqual(a, b)
+}
+
 export async function POST(request: NextRequest) {
+  if (!hasValidInternalSecret(request)) {
+    return NextResponse.json({ error: "Forbidden" }, { status: 403 })
+  }
   try {
     const body: AddressChangeNotificationRequest = await request.json()
     const { ownerEmail, vendorName, previousAddress, newAddress, changedBy } = body
@@ -145,6 +158,6 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ success: true })
   } catch (error: any) {
     console.error("[Notification] vendor-address-change error:", error)
-    return NextResponse.json({ error: error.message || "Failed to send notification" }, { status: 500 })
+    return NextResponse.json({ error: "Failed to send notification" }, { status: 500 })
   }
 }

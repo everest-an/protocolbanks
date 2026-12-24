@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server"
 import { z } from "zod"
 import { withAuth } from "@/lib/middleware/api-auth"
+import { isAdminAddress } from "@/lib/security/admin-auth"
 import {
   createLivePilotDeployment,
   LivePilotError,
@@ -35,6 +36,9 @@ export const GET = withAuth(async (request: NextRequest, address: string) => {
 })
 
 export const POST = withAuth(async (request: NextRequest, address: string) => {
+  if (!isAdminAddress(address)) {
+    return NextResponse.json({ error: "Admin wallet required for live pilot" }, { status: 403 })
+  }
   let body: unknown
   try {
     body = await request.json()

@@ -13,14 +13,20 @@ export interface DeploymentRecord {
   stage?: string | null
 }
 
-const FAMILIES: RuntimeFamily[] = ["momentum", "mean_reversion", "funding_carry"]
+export const RUNTIME_FAMILIES: RuntimeFamily[] = [
+  "momentum",
+  "mean_reversion",
+  "funding_carry",
+  "trend",
+  "breakout",
+]
 
 function number(value: unknown, fallback: number): number {
   return typeof value === "number" && Number.isFinite(value) ? value : fallback
 }
 
 export function toRuntimeStrategy(row: DeploymentRecord): RuntimeStrategy | null {
-  if (!FAMILIES.includes(row.family as RuntimeFamily)) return null
+  if (!RUNTIME_FAMILIES.includes(row.family as RuntimeFamily)) return null
   const raw = (row.params ?? {}) as Record<string, unknown>
   const params: StrategyParams = {
     lookback: Math.max(5, Math.min(240, Math.round(number(raw.lookback, 24)))),

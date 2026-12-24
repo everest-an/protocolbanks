@@ -100,7 +100,7 @@ export const POST = withAuth(async (request: NextRequest, callerAddress: string)
     return NextResponse.json({ success: true, link, ...urls })
   } catch (error: any) {
     console.error("[API] Payment link creation error:", error)
-    return NextResponse.json({ error: error.message || "Failed to create payment link" }, { status: 500 })
+    return NextResponse.json({ error: "Failed to create payment link" }, { status: 500 })
   }
 }, { component: 'acquiring-payment-links' })
 
@@ -148,7 +148,7 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ success: true, links, total })
   } catch (error: any) {
     console.error("[API] Payment links fetch error:", error)
-    return NextResponse.json({ error: error.message || "Failed to fetch payment links" }, { status: 500 })
+    return NextResponse.json({ error: "Failed to fetch payment links" }, { status: 500 })
   }
 }
 
@@ -179,7 +179,7 @@ export const PATCH = withAuth(async (request: NextRequest, callerAddress: string
     return NextResponse.json({ success: true, link })
   } catch (error: any) {
     console.error("[API] Payment link update error:", error)
-    return NextResponse.json({ error: error.message || "Failed to update payment link" }, { status: 500 })
+    return NextResponse.json({ error: "Failed to update payment link" }, { status: 500 })
   }
 }, { component: 'acquiring-payment-links' })
 
@@ -203,6 +203,6 @@ export const DELETE = withAuth(async (request: NextRequest, callerAddress: strin
     return NextResponse.json({ success: true })
   } catch (error: any) {
     console.error("[API] Payment link delete error:", error)
-    return NextResponse.json({ error: error.message || "Failed to delete payment link" }, { status: 500 })
+    return NextResponse.json({ error: "Failed to delete payment link" }, { status: 500 })
   }
 }, { component: 'acquiring-payment-links' })

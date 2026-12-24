@@ -67,6 +67,13 @@ export const POST = withAuth(async (request: NextRequest, callerAddress: string)
       )
     }
 
+    if (auth.from_address.toLowerCase() !== callerAddress.toLowerCase()) {
+      return NextResponse.json(
+        { success: false, error: "Only the paying wallet can execute this authorization" },
+        { status: 403 }
+      )
+    }
+
     // Check if already executed
     if (auth.status === "completed" || auth.status === "settled") {
       return NextResponse.json({

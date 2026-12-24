@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server"
 import { withAuth } from "@/lib/middleware/api-auth"
+import { isAdminAddress } from "@/lib/security/admin-auth"
 import { getValidationV2Summary, runValidationV2 } from "@/lib/strategies/validation-v2"
 
 export const dynamic = "force-dynamic"
@@ -11,7 +12,10 @@ export const GET = withAuth(async () => {
   })
 })
 
-export const POST = withAuth(async () => {
+export const POST = withAuth(async (_request, address: string) => {
+  if (!isAdminAddress(address)) {
+    return NextResponse.json({ error: "Admin wallet required" }, { status: 403 })
+  }
   if (process.env.STRATEGY_VALIDATION_ENABLED === "false") {
     return NextResponse.json({ error: "Validation is disabled by the operator." }, { status: 403 })
   }

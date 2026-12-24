@@ -5,6 +5,7 @@
 
 import { WebhookService, type WebhookEvent, generateWebhookSignature } from './webhook-service';
 import { decryptWebhookSecret } from './webhook-secret';
+import { isSafeWebhookUrl } from '@/lib/security/url-safety';
 
 // Lazy prisma import to avoid bundling pg in client components
 const getPrisma = () => import('@/lib/prisma').then((m) => m.prisma);
@@ -211,6 +212,13 @@ export async function processWebhookDeliveries(): Promise<{ processed: number; s
         if (!webhook || !webhook.is_active) {
           await webhookService.updateDeliveryStatus(delivery.id, 'failed', {
             errorMessage: 'Webhook not found or inactive',
+          });
+          results.failed++;
+          continue;
+        }
+        if (!isSafeWebhookUrl(webhook.url)) {
+          await webhookService.updateDeliveryStatus(delivery.id, 'failed', {
+            errorMessage: 'Webhook URL is not allowed (private/local target)',
           });
           results.failed++;
           continue;

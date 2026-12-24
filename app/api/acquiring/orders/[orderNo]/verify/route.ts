@@ -141,9 +141,11 @@ export async function POST(
     )
   } catch (error: any) {
     console.error("[API] Acquiring payment verification error:", error)
+    const message = error?.message || "Payment verification failed"
+    const status = /already used/i.test(message) ? 409 : /not found|not pending/i.test(message) ? 404 : 500
     return NextResponse.json(
-      { error: error.message || "Payment verification failed" },
-      { status: 500, headers: NO_STORE_HEADERS },
+      { error: message },
+      { status, headers: NO_STORE_HEADERS },
     )
   }
 }

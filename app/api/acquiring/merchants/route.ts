@@ -93,7 +93,7 @@ export async function POST(request: NextRequest) {
     })
   } catch (error: any) {
     console.error("[API] Merchant creation error:", error)
-    return NextResponse.json({ error: error.message || "Internal server error" }, { status: 500 })
+    return NextResponse.json({ error: "Internal server error" }, { status: 500 })
   }
 }
 
@@ -113,6 +113,6 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ success: true, merchants }, { headers: NO_STORE_HEADERS })
   } catch (error: any) {
     console.error("[API] Merchants fetch error:", error)
-    return NextResponse.json({ error: error.message || "Internal server error" }, { status: 500, headers: NO_STORE_HEADERS })
+    return NextResponse.json({ error: "Internal server error" }, { status: 500, headers: NO_STORE_HEADERS })
   }
 }

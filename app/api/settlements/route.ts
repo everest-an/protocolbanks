@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server"
 import { withAuth } from "@/lib/middleware/api-auth"
+import { isAdminAddress } from "@/lib/security/admin-auth"
 import {
   createSettlement,
   listSettlements,
@@ -69,6 +70,9 @@ export const POST = withAuth(async (request: NextRequest, userAddress: string) =
  * Resolve a discrepancy
  */
 export const PATCH = withAuth(async (request: NextRequest, userAddress: string) => {
+  if (!isAdminAddress(userAddress)) {
+    return NextResponse.json({ error: "Admin wallet required" }, { status: 403 })
+  }
   try {
     const body = await request.json()
     const { settlementId, notes } = body

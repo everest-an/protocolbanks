@@ -106,31 +106,33 @@ export async function POST(request: NextRequest): Promise<NextResponse<X402Verif
       )
     }
 
-    // Replay protection: one transaction may settle only one authorization.
-    const replayed = await prisma.x402Authorization.findFirst({
-      where: { tx_hash: txHash, status: "completed", NOT: { id: auth.id } },
-    })
-    if (replayed) {
-      return NextResponse.json(
-        { success: false, verified: false, error: "Transaction hash already used for another payment" },
-        { status: 409 },
-      )
-    }
-
-    // Update authorization with transaction hash and mark as completed
+    // Replay protection + completion are atomic: one transaction may settle
+    // only one authorization even when two verify calls race.
+    let claimed: boolean
     try {
-      await prisma.x402Authorization.update({
-        where: { id: auth.id },
-        data: {
-          tx_hash: txHash,
-          status: "completed",
-        },
+      claimed = await prisma.$transaction(async (tx) => {
+        await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${`x402-verify:${txHash.toLowerCase()}`})::bigint)`
+        const replayed = await tx.x402Authorization.findFirst({
+          where: { tx_hash: txHash, status: "completed", NOT: { id: auth.id } },
+        })
+        if (replayed) return false
+        await tx.x402Authorization.update({
+          where: { id: auth.id },
+          data: { tx_hash: txHash, status: "completed" },
+        })
+        return true
       })
     } catch (updateError) {
       console.error("[x402] Update error:", updateError)
       return NextResponse.json(
         { success: false, verified: false, error: "Failed to update authorization" },
         { status: 500 }
+      )
+    }
+    if (!claimed) {
+      return NextResponse.json(
+        { success: false, verified: false, error: "Transaction hash already used for another payment" },
+        { status: 409 },
       )
     }
 

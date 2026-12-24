@@ -10,6 +10,8 @@
 import { Prisma } from "@prisma/client"
 import { prisma } from "@/lib/prisma"
 import { invalidateAgentForWallet } from "@/lib/trading/agent"
+import { RUNTIME_FAMILIES } from "@/lib/trading/deployment-runtime"
+import type { RuntimeFamily } from "@/lib/trading/strategy-runtime"
 import { getActiveDeployment } from "./deployments"
 import type { StrategyDeploymentView } from "./types"
 
@@ -47,13 +49,14 @@ export interface LivePilotPreview {
   maxBudgetUsd: number
   accountLive: boolean
   agentApproved: boolean
-  openPositions: number
+  openPositions: number | null
 }
 
-function openPositionCount(state: unknown): number {
-  if (!state || typeof state !== "object" || Array.isArray(state)) return 0
+function openPositionCount(state: unknown): number | null {
+  if (!state || typeof state !== "object" || Array.isArray(state)) return null
   const positions = (state as Record<string, unknown>).positions
-  return Array.isArray(positions) ? positions.length : 0
+  if (!Array.isArray(positions)) return null
+  return positions.length
 }
 
 async function resolvePilotCandidate(candidateId: string) {
@@ -83,7 +86,7 @@ async function resolvePilotCandidate(candidateId: string) {
   const paperGatePassed =
     candidate.status === "screened" &&
     seat?.promotion_status === "promoted" &&
-    seat.status !== "paused"
+    seat.status === "active"
   if (!validated && !paperGatePassed) {
     throw new LivePilotError(
       "Candidate is not eligible for live pilot: needs provisional/validated status, or screened + promoted paper seat",
@@ -96,7 +99,7 @@ async function resolvePilotCandidate(candidateId: string) {
     params = seat.params as Prisma.InputJsonValue
   } else {
     const evaluation = await prisma.strategyEvaluation.findFirst({
-      where: { candidate_id: candidateId, passed: true },
+      where: { candidate_id: candidateId, window_label: "full", passed: true },
       orderBy: { score: "desc" },
       select: { family: true, params: true },
     })
@@ -106,6 +109,11 @@ async function resolvePilotCandidate(candidateId: string) {
     }
   }
   if (!params || !family) throw new LivePilotError("No runtime parameters/family found for candidate")
+  if (!RUNTIME_FAMILIES.includes(family as RuntimeFamily)) {
+    throw new LivePilotError(
+      `Strategy family "${family}" is not wired into the live runtime; live pilot refused`,
+    )
+  }
 
   return {
     candidate,
@@ -126,6 +134,11 @@ async function requireLiveFlatAccount(walletAddress: string) {
     throw new LivePilotError("Wallet must be an approved live trading account")
   }
   const openPositions = openPositionCount(account.state_json)
+  if (openPositions === null) {
+    throw new LivePilotError(
+      "Account state is missing or malformed; cannot verify the account is flat",
+    )
+  }
   if (openPositions > 0) {
     throw new LivePilotError(
       `Account has ${openPositions} open position(s); close them before switching to a live pilot`,
