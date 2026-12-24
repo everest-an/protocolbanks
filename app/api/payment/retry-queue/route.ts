@@ -50,9 +50,6 @@ export const POST = withAuth(async (req: NextRequest, address: string) => {
     })
   } catch (error: any) {
     console.error("[Retry Queue] Error:", error)
-    return NextResponse.json(
-      { error: "Internal server error", details: error.message },
-      { status: 500 }
-    )
+    return NextResponse.json({ error: "Internal server error" }, { status: 500 })
   }
 })
