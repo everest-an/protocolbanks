@@ -83,7 +83,7 @@ export async function POST(request: NextRequest) {
   } catch (error: any) {
     console.error('[Webhook Verify] Error:', error);
     return NextResponse.json(
-      { error: 'Internal Server Error', message: error.message || 'Verification failed' },
+      { error: 'Internal Server Error', message: 'Verification failed' },
       { status: 500 }
     );
   }
