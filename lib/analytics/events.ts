@@ -11,6 +11,7 @@ export const EVENT_NAMES = [
   "landing_view",
   "pricing_view",
   "commerce_view",
+  "builders_view",
   "use_case_view",
   "sandbox_view",
   "sandbox_key_created",

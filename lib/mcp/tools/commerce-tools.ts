@@ -54,16 +54,27 @@ export const acceptCommerceQuoteTool = {
 
 export const deliverCommerceOrderTool = {
   name: "deliver_commerce_order",
-  description: "Seller: record delivery proof for an order. Requires authentication.",
+  description: "Seller: record delivery proof for an order. Pass deliveryReceipt to attach a verifiable AER-1 receipt (inline receipt object, or a hosted zambo.dev receipt id/url); the server verifies it before marking the order delivered. Requires authentication.",
   inputSchema: {
     type: "object" as const,
     properties: {
       orderId: { type: "string", description: "Order id." },
-      deliveryHash: { type: "string", description: "sha256 hash or 0x hash of the delivery." },
+      deliveryHash: { type: "string", description: "sha256 hash or 0x hash of the delivery. Optional when deliveryReceipt supplies outputHash; must match it when both are provided." },
       deliveryUri: { type: "string", description: "Optional delivery location." },
       deliverySignature: { type: "string", description: "Optional seller signature over the delivery proof." },
+      deliveryReceipt: {
+        type: "object",
+        description: "Optional verifiable delivery receipt. format:'aer1' plus either receipt (raw AER-1 receipt or MCP result with _receipt) or a hosted zambo.dev receipt id/url.",
+        properties: {
+          format: { type: "string", enum: ["aer1"] },
+          receipt: { type: "object", description: "Raw AER-1 receipt object (canonical_bytes + output_hash + metadata)." },
+          id: { type: "string", description: "Hosted zambo.dev receipt UUID." },
+          url: { type: "string", description: "Hosted zambo.dev receipt URL, e.g. https://zambo.dev/run/<uuid>." },
+        },
+        required: ["format"],
+      },
     },
-    required: ["orderId", "deliveryHash"],
+    required: ["orderId"],
   },
 }
 
@@ -152,9 +163,18 @@ export const acceptCommerceQuoteSchema = {
 
 export const deliverCommerceOrderSchema = {
   orderId: z.string().describe("Order id."),
-  deliveryHash: z.string().describe("sha256 hash or 0x hash of the delivery."),
+  deliveryHash: z.string().optional().describe("sha256 hash or 0x hash of the delivery. Optional when deliveryReceipt supplies outputHash."),
   deliveryUri: z.string().optional().describe("Optional delivery location."),
   deliverySignature: z.string().optional().describe("Optional seller signature over the delivery proof."),
+  deliveryReceipt: z
+    .object({
+      format: z.literal("aer1"),
+      receipt: z.record(z.unknown()).optional().describe("Raw AER-1 receipt object."),
+      id: z.string().optional().describe("Hosted zambo.dev receipt UUID."),
+      url: z.string().optional().describe("Hosted zambo.dev receipt URL."),
+    })
+    .optional()
+    .describe("Optional verifiable AER-1 delivery receipt."),
 }
 
 export const completeCommerceOrderSchema = {

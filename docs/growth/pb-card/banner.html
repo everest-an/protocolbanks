@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { width: 1500px; height: 500px; overflow: hidden; }
+  body {
+    font-family: -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    background: #F7F6F3; color: #111111; position: relative;
+  }
+  .grid {
+    position: absolute; inset: 0;
+    background-image:
+      linear-gradient(rgba(17,17,17,0.045) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(17,17,17,0.045) 1px, transparent 1px);
+    background-size: 48px 48px;
+    -webkit-mask-image: radial-gradient(circle at 50% 45%, #000 20%, transparent 78%);
+  }
+  .frame { position: absolute; inset: 18px; border: 1px solid #D8D5CE; }
+  .safe { position: absolute; left: 180px; right: 180px; top: 58px; bottom: 44px; }
+  .wrap {
+    position: relative; height: 500px; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; text-align: center; padding: 0 200px;
+  }
+  .brand { display: flex; align-items: center; gap: 11px; margin-bottom: 26px; }
+  .brand .mark { height: 27px; width: 27px; object-fit: contain; display: block; }
+  .brand .word { height: 21px; width: auto; object-fit: contain; display: block; }
+  .kicker { font-family: "Cascadia Code", Consolas, monospace; font-size: 10px; letter-spacing: 0.16em; text-transform: uppercase; color: #6F6B64; margin-bottom: 8px; }
+  h1 { font-size: 56px; line-height: 1.04; font-weight: 800; letter-spacing: -0.045em; }
+  h1 .red { color: #B42318; }
+  p { margin-top: 14px; font-size: 17px; line-height: 1.4; color: #4A4742; max-width: 900px; }
+  .foot { margin-top: 20px; font-family: "Cascadia Code", Consolas, monospace; font-size: 11px; letter-spacing: 0.04em; color: #6F6B64; }
+  .foot .url { color: #111; font-weight: 700; }
+</style>
+</head>
+<body>
+  <div class="grid"></div>
+  <div class="frame"></div>
+  <div class="wrap">
+    <div class="brand"><img class="mark" src="__LOGO_MARK__" alt="Protocol Bank"><img class="word" src="__LOGO_WORD__" alt="Protocol Bank"></div>
+    <div class="kicker">The control plane for agent commerce</div>
+    <h1>One key. A mandate<br>the server <span class="red">enforces</span>.</h1>
+    <p>Agents can buy, sell, pay and trade. They cannot drain the account.</p>
+    <div class="foot"><span class="url">protocolbanks.com/sandbox</span> &nbsp;·&nbsp; x402 · EIP-3009 · MCP · Hyperliquid</div>
+  </div>
+</body>
+</html>

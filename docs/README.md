@@ -90,5 +90,9 @@ the control plane for agent commerce. Start here and follow the links.
 | [PARTNERS.md](PARTNERS.md) | Partner integration: curl and SDK, the two-layer envelope, sandbox, per-order billing |
 | [growth/partner-targets.md](growth/partner-targets.md) | 20 concrete integration targets and the three qualification questions |
 | [growth/agent-commerce-launch.md](growth/agent-commerce-launch.md) | Agent commerce launch copy, tracked links and a seven-day plan |
+| [growth/community-status.md](growth/community-status.md) | Live X / Discord / Telegram / website status, automations and blockers |
+| [growth/neosoul-community-promotion.md](growth/neosoul-community-promotion.md) | NeoSoul community + promotion teardown adapted for ProtocolBANKS |
+| [growth/x-article-playbook.md](growth/x-article-playbook.md) | Weekly long-form X Article playbook |
+| [growth/outbound/outreach-log-2026-12-23.md](growth/outbound/outreach-log-2026-12-23.md) | First X builder outreach batch (9 personalized replies) |
 | [llms.txt](https://protocolbanks.com/llms.txt) / [llms-full.txt](https://protocolbanks.com/llms-full.txt) | Machine-readable summaries for AI crawlers |
 | [trading/backtest-findings.md](trading/backtest-findings.md) | What the strategy returns after costs — the honest record behind the positioning |

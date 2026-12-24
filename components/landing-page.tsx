@@ -631,6 +631,9 @@ export function LandingPage({ onConnectWallet, onTryDemo }: LandingPageProps) {
               >
                 open sdk (MIT) <ChevronRight className="h-3.5 w-3.5" />
               </a>
+              <Link href="/builders" className="hover:text-[#111111] transition-colors flex items-center gap-1">
+                builders challenge <ChevronRight className="h-3.5 w-3.5" />
+              </Link>
               <Link href="/help" className="hover:text-[#111111] transition-colors flex items-center gap-1">
                 usage guide <ChevronRight className="h-3.5 w-3.5" />
               </Link>

@@ -1,5 +1,7 @@
 # Partner targets — agent developers, not traders
 
+> **Trading-era list. For current agent-commerce targets use [`outbound/TARGET_ACCOUNTS.md`](./outbound/TARGET_ACCOUNTS.md).** This file is kept for the qualification questions and the MCP/ecosystem notes.
+
 The positioning changed: we sell **execution + policy infrastructure for AI
 agents**, so the buyer is whoever builds agents and needs money tools — not a
 retail trader. Ranked by "they already have agents and no money layer".

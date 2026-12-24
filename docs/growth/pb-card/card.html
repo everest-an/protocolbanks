@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { width: 1200px; height: 675px; overflow: hidden; }
+  body {
+    font-family: -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    background: #F7F6F3;
+    color: #111111;
+    position: relative;
+  }
+  .grid {
+    position: absolute; inset: 0;
+    background-image:
+      linear-gradient(rgba(17,17,17,0.045) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(17,17,17,0.045) 1px, transparent 1px);
+    background-size: 48px 48px;
+    -webkit-mask-image: radial-gradient(circle at 30% 30%, #000 20%, transparent 78%);
+  }
+  .frame { position: absolute; inset: 22px; border: 1px solid #D8D5CE; }
+  .wrap {
+    position: relative; height: 100%; padding: 48px 56px 40px;
+    display: flex; flex-direction: column; justify-content: space-between;
+  }
+  .top { display: flex; align-items: center; justify-content: space-between; }
+  .brand { display: flex; align-items: center; gap: 12px; }
+  .brand .mark { height: 30px; width: 30px; object-fit: contain; display: block; }
+  .brand .word { height: 23px; width: auto; object-fit: contain; display: block; }
+  .kicker { font-family: "Cascadia Code", Consolas, monospace; font-size: 12px; letter-spacing: 0.14em; text-transform: uppercase; color: #6F6B64; }
+  .main { display: grid; grid-template-columns: 1.08fr 0.92fr; gap: 34px; align-items: center; margin-top: 6px; }
+  .eyebrow { font-family: "Cascadia Code", Consolas, monospace; font-size: 12px; letter-spacing: 0.16em; text-transform: uppercase; color: #6F6B64; margin-bottom: 14px; }
+  h1 { font-size: 58px; line-height: 1.02; font-weight: 800; letter-spacing: -0.045em; }
+  h1 .mark { display: inline; background: #111; color: #F7F6F3; padding: 0 8px; border: 0; border-radius: 5px; font-size: inherit; }
+  h1 .red { color: #B42318; }
+  .sub { margin-top: 18px; font-size: 18px; line-height: 1.45; color: #4A4742; max-width: 560px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 18px; }
+  .chips span { font-family: "Cascadia Code", Consolas, monospace; font-size: 11px; letter-spacing: 0.04em; padding: 6px 10px; border: 1px solid #D8D5CE; border-radius: 999px; color: #4A4742; background: rgba(255,255,255,0.55); }
+  .terminal {
+    background: #111111; color: #F7F6F3; border-radius: 12px; border: 1px solid #111;
+    box-shadow: 0 22px 50px rgba(17,17,17,0.16);
+    overflow: hidden;
+  }
+  .tbar { display: flex; align-items: center; justify-content: space-between; padding: 12px 16px; border-bottom: 1px solid rgba(255,255,255,0.12); }
+  .tbar .l { display: flex; gap: 6px; }
+  .tbar .l i { width: 8px; height: 8px; border-radius: 50%; background: rgba(255,255,255,0.22); display: block; }
+  .tbar .l i:first-child { background: #B42318; }
+  .tbar .name { font-family: "Cascadia Code", Consolas, monospace; font-size: 10px; letter-spacing: 0.12em; text-transform: uppercase; color: rgba(255,255,255,0.55); }
+  .tcap { padding: 12px 16px 0; font-family: "Cascadia Code", Consolas, monospace; font-size: 10px; letter-spacing: 0.1em; text-transform: uppercase; color: #F5C84B; }
+  pre { padding: 12px 16px 18px; font-family: "Cascadia Code", Consolas, monospace; font-size: 12.5px; line-height: 1.65; white-space: pre-wrap; }
+  pre .req { color: #9ED8FF; }
+  pre .err { color: #FF8B7E; }
+  pre .ok { color: #8BE0B0; }
+  pre .dim { color: rgba(255,255,255,0.45); }
+  .bot { display: flex; align-items: flex-end; justify-content: space-between; gap: 20px; margin-top: 18px; }
+  .url { font-family: "Cascadia Code", Consolas, monospace; font-size: 15px; font-weight: 700; letter-spacing: -0.01em; }
+  .foot { font-family: "Cascadia Code", Consolas, monospace; font-size: 10.5px; letter-spacing: 0.1em; text-transform: uppercase; color: #6F6B64; text-align: right; line-height: 1.6; }
+</style>
+</head>
+<body>
+  <div class="grid"></div>
+  <div class="frame"></div>
+  <div class="wrap">
+    <div class="top">
+      <div class="brand"><img class="mark" src="__LOGO_MARK__" alt="Protocol Bank"><img class="word" src="__LOGO_WORD__" alt="Protocol Bank"></div>
+      <div class="kicker">[ agent commerce ]</div>
+    </div>
+
+    <div class="main">
+      <div>
+        <div class="eyebrow">__EYEBROW__</div>
+        <h1>__TITLE__</h1>
+        <div class="sub">__SUB__</div>
+        <div class="chips"><span>x402</span><span>EIP-3009</span><span>MCP</span><span>Hyperliquid</span></div>
+      </div>
+
+      <div class="terminal">
+        <div class="tbar">
+          <div class="l"><i></i><i></i><i></i></div>
+          <div class="name">mandate.log</div>
+        </div>
+        <div class="tcap">cap: $100 / call · $200 / day</div>
+        <pre>__CODE__</pre>
+      </div>
+    </div>
+
+    <div class="bot">
+      <div class="url">protocolbanks.com/sandbox</div>
+      <div class="foot">__FOOT__</div>
+    </div>
+  </div>
+</body>
+</html>

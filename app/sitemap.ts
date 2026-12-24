@@ -14,6 +14,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
     { path: "/t3n-vault", priority: 0.8, changeFrequency: "daily" as const },
     { path: "/agent-api", priority: 1.0, changeFrequency: "weekly" as const },
     { path: "/sandbox", priority: 0.9, changeFrequency: "daily" as const },
+    { path: "/builders", priority: 0.8, changeFrequency: "weekly" as const },
     { path: "/agent-commerce", priority: 0.8, changeFrequency: "daily" as const },
     { path: "/use-cases/agent-buys-data-and-apis", priority: 0.8, changeFrequency: "monthly" as const },
     { path: "/pricing", priority: 0.9, changeFrequency: "weekly" as const },
