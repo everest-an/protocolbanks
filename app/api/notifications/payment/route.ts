@@ -204,9 +204,6 @@ export const POST = withAuth(async (request: NextRequest, address: string) => {
     });
   } catch (error: any) {
     console.error('[Notifications] Error:', error);
-    return NextResponse.json(
-      { error: error.message || 'Failed to send notification' },
-      { status: 500 }
-    );
+    return NextResponse.json({ error: 'Failed to send notification' }, { status: 500 });
   }
 })
