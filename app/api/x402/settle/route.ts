@@ -1,5 +1,5 @@
 import { type NextRequest, NextResponse } from "next/server"
-import { prisma } from "@/lib/prisma"
+import { prisma, scopedTransaction } from "@/lib/prisma"
 import { withAuth } from "@/lib/middleware/api-auth"
 import { verifyErc20TransferOnChain } from "@/lib/x402/onchain-verify"
 
@@ -78,7 +78,7 @@ export const POST = withAuth(async (request: NextRequest, callerAddress: string)
     let settlement: { id: string } | null
     let replay = false
     try {
-      settlement = await prisma.$transaction(async (tx) => {
+      settlement = await scopedTransaction(async (tx) => {
         await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${`x402-settle:${transactionHash.toLowerCase()}`})::bigint)`
         const alreadySettled = await tx.x402Settlement.findFirst({
           where: { transaction_hash: transactionHash },
