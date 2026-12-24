@@ -1,7 +1,7 @@
 import { createHash } from "crypto"
 import { verifyMessage } from "viem"
 import type { Prisma } from "@prisma/client"
-import { prisma } from "@/lib/prisma"
+import { prisma, scopedTransaction } from "@/lib/prisma"
 import {
   DeliveryReceiptError,
   hashesMatch,
@@ -40,7 +40,7 @@ async function withOrderLock<T>(
   id: string,
   fn: (tx: Prisma.TransactionClient) => Promise<T>,
 ): Promise<T> {
-  return prisma.$transaction(async (tx) => {
+  return scopedTransaction(async (tx) => {
     await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${`commerce-order:${id}`})::bigint)`
     return fn(tx)
   })
