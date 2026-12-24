@@ -56,9 +56,9 @@ export async function reserveAgentSpend(input: {
   const wallet = input.wallet.toLowerCase()
   const dayKey = todayStartUtc().toISOString().slice(0, 10)
   const lockKey = `agent-spend:${wallet}:${dayKey}`
-  const { prisma } = await import("@/lib/prisma")
+  const { scopedTransaction } = await import("@/lib/prisma")
 
-  return prisma.$transaction(async (tx) => {
+  return scopedTransaction(async (tx) => {
     await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${lockKey})::bigint)`
     const rows = await tx.usageEvent.findMany({
       where: {
