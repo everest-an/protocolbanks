@@ -55,7 +55,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: `Unknown provider: ${provider}` }, { status: 400 })
   } catch (error: any) {
     console.error("[Webhook] Cross-chain callback error:", error)
-    return NextResponse.json({ error: error.message }, { status: 500 })
+    return NextResponse.json({ error: "Internal server error" }, { status: 500 })
   }
 }
 
