@@ -149,6 +149,6 @@ export async function GET(request: NextRequest) {
     })
   } catch (error: any) {
     console.error("[API] Track GET error:", error)
-    return NextResponse.json({ error: error.message || "Failed to get analytics" }, { status: 500 })
+    return NextResponse.json({ error: "Failed to get analytics" }, { status: 500 })
   }
 }
