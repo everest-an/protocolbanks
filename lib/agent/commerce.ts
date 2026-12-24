@@ -1,5 +1,6 @@
 import { createHash } from "crypto"
 import { verifyMessage } from "viem"
+import type { Prisma } from "@prisma/client"
 import { prisma } from "@/lib/prisma"
 import {
   DeliveryReceiptError,
@@ -29,8 +30,20 @@ export class CommerceError extends Error {
   status: number
   constructor(status: number, message: string) {
     super(message)
+    this.name = "CommerceError"
     this.status = status
   }
+}
+
+/** Serialize state transitions for one order across concurrent requests/instances. */
+async function withOrderLock<T>(
+  id: string,
+  fn: (tx: Prisma.TransactionClient) => Promise<T>,
+): Promise<T> {
+  return prisma.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${`commerce-order:${id}`})::bigint)`
+    return fn(tx)
+  })
 }
 
 function canonical(value: unknown): unknown {
@@ -341,11 +354,11 @@ export async function getOrder(owner: string, id: string) {
 }
 
 export async function deliverOrder(owner: string, id: string, input: Record<string, unknown>) {
-  const row = await prisma.agentOrder.findUnique({ where: { id } })
-  if (!row) throw new CommerceError(404, "order not found")
-  if (row.seller_address !== owner.toLowerCase()) throw new CommerceError(403, "only the seller can deliver")
-  if (!["accepted", "paid", "payment_pending"].includes(row.status)) {
-    throw new CommerceError(409, `order is ${row.status}`)
+  const initial = await prisma.agentOrder.findUnique({ where: { id } })
+  if (!initial) throw new CommerceError(404, "order not found")
+  if (initial.seller_address !== owner.toLowerCase()) throw new CommerceError(403, "only the seller can deliver")
+  if (!["accepted", "paid", "payment_pending"].includes(initial.status)) {
+    throw new CommerceError(409, `order is ${initial.status}`)
   }
   let deliveryReceipt: NormalizedDeliveryReceipt | null = null
   if (input.deliveryReceipt !== undefined && input.deliveryReceipt !== null) {
@@ -374,22 +387,30 @@ export async function deliverOrder(owner: string, id: string, input: Record<stri
   if (deliverySignature) {
     const message = `Protocol Bank delivery\norder:${id}\ndeliveryHash:${storedDeliveryHash}`
     const valid = await verifyMessage({
-      address: row.seller_address as `0x${string}`,
+      address: initial.seller_address as `0x${string}`,
       message,
       signature: deliverySignature as `0x${string}`,
     }).catch(() => false)
     if (!valid) throw new CommerceError(400, "deliverySignature does not match the seller")
   }
-  const updated = await prisma.agentOrder.update({
-    where: { id },
-    data: {
-      status: row.status === "payment_pending" ? "payment_pending" : "delivered",
-      delivery_hash: storedDeliveryHash,
-      delivery_uri: deliveryUri,
-      delivery_signature: deliverySignature,
-      delivery_receipt: (deliveryReceipt ?? null) as never,
-      delivered_at: new Date(),
-    },
+  const updated = await withOrderLock(id, async (tx) => {
+    const row = await tx.agentOrder.findUnique({ where: { id } })
+    if (!row) throw new CommerceError(404, "order not found")
+    if (row.seller_address !== owner.toLowerCase()) throw new CommerceError(403, "only the seller can deliver")
+    if (!["accepted", "paid", "payment_pending"].includes(row.status)) {
+      throw new CommerceError(409, `order is ${row.status}`)
+    }
+    return tx.agentOrder.update({
+      where: { id },
+      data: {
+        status: row.status === "payment_pending" ? "payment_pending" : "delivered",
+        delivery_hash: storedDeliveryHash,
+        delivery_uri: deliveryUri,
+        delivery_signature: deliverySignature,
+        delivery_receipt: (deliveryReceipt ?? null) as never,
+        delivered_at: new Date(),
+      },
+    })
   })
   const view = orderView(updated)
   notify([updated.buyer_address, updated.seller_address], "commerce.order_delivered", view)
@@ -397,35 +418,42 @@ export async function deliverOrder(owner: string, id: string, input: Record<stri
 }
 
 export async function completeOrder(owner: string, id: string) {
-  const row = await prisma.agentOrder.findUnique({ where: { id } })
-  if (!row) throw new CommerceError(404, "order not found")
-  if (row.buyer_address !== owner.toLowerCase()) throw new CommerceError(403, "only the buyer can complete")
-  if (row.status === "completed") return orderView(row)
-  if (!row.delivered_at) throw new CommerceError(409, "order has no delivery proof")
-  if (!row.payment_id) throw new CommerceError(409, "order has no confirmed payment")
-  if (!["delivered", "paid"].includes(row.status)) throw new CommerceError(409, `order is ${row.status}`)
-  const updated = await prisma.agentOrder.update({
-    where: { id },
-    data: { status: "completed", completed_at: new Date() },
+  const result = await withOrderLock(id, async (tx) => {
+    const row = await tx.agentOrder.findUnique({ where: { id } })
+    if (!row) throw new CommerceError(404, "order not found")
+    if (row.buyer_address !== owner.toLowerCase()) throw new CommerceError(403, "only the buyer can complete")
+    if (row.status === "completed") return { row, alreadyCompleted: true }
+    if (!row.delivered_at) throw new CommerceError(409, "order has no delivery proof")
+    if (!row.payment_id) throw new CommerceError(409, "order has no confirmed payment")
+    if (!["delivered", "paid"].includes(row.status)) throw new CommerceError(409, `order is ${row.status}`)
+    const updated = await tx.agentOrder.update({
+      where: { id },
+      data: { status: "completed", completed_at: new Date() },
+    })
+    return { row: updated, alreadyCompleted: false }
   })
-  const view = orderView(updated)
-  notify([updated.buyer_address, updated.seller_address], "commerce.order_completed", view)
+  const view = orderView(result.row)
+  if (!result.alreadyCompleted) {
+    notify([result.row.buyer_address, result.row.seller_address], "commerce.order_completed", view)
+  }
   return view
 }
 
 export async function disputeOrder(owner: string, id: string, reason: string) {
-  const row = await prisma.agentOrder.findUnique({ where: { id } })
-  if (!row) throw new CommerceError(404, "order not found")
-  const wallet = owner.toLowerCase()
-  if (row.buyer_address !== wallet && row.seller_address !== wallet) {
-    throw new CommerceError(404, "order not found")
-  }
-  if (!["accepted", "delivered", "paid"].includes(row.status)) {
-    throw new CommerceError(409, `order is ${row.status}`)
-  }
-  const updated = await prisma.agentOrder.update({
-    where: { id },
-    data: { status: "disputed", dispute_reason: text(reason, "reason", 1000) },
+  const updated = await withOrderLock(id, async (tx) => {
+    const row = await tx.agentOrder.findUnique({ where: { id } })
+    if (!row) throw new CommerceError(404, "order not found")
+    const wallet = owner.toLowerCase()
+    if (row.buyer_address !== wallet && row.seller_address !== wallet) {
+      throw new CommerceError(404, "order not found")
+    }
+    if (!["accepted", "delivered", "paid"].includes(row.status)) {
+      throw new CommerceError(409, `order is ${row.status}`)
+    }
+    return tx.agentOrder.update({
+      where: { id },
+      data: { status: "disputed", dispute_reason: text(reason, "reason", 1000) },
+    })
   })
   const view = orderView(updated)
   notify([updated.buyer_address, updated.seller_address], "commerce.order_disputed", view)
@@ -452,7 +480,11 @@ export async function refundOrder(owner: string, id: string, txHash: string) {
     throw new CommerceError(400, `refund transfer not verified: ${verified.reason}`)
   }
   const normalizedHash = txHash.toLowerCase()
-  const updated = await prisma.$transaction(async (tx) => {
+  const updated = await withOrderLock(id, async (tx) => {
+    const row = await tx.agentOrder.findUnique({ where: { id } })
+    if (!row) throw new CommerceError(404, "order not found")
+    if (row.seller_address !== owner.toLowerCase()) throw new CommerceError(403, "only the seller can refund")
+    if (row.status !== "paid") throw new CommerceError(409, `order is ${row.status}`)
     await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${`refund:${normalizedHash}`})::bigint)`
     const reused = await tx.agentOrder.findFirst({
       where: { refund_tx_hash: normalizedHash, NOT: { id } },
@@ -470,14 +502,16 @@ export async function refundOrder(owner: string, id: string, txHash: string) {
 }
 
 export async function cancelOrder(owner: string, id: string) {
-  const row = await prisma.agentOrder.findUnique({ where: { id } })
-  if (!row) throw new CommerceError(404, "order not found")
-  const wallet = owner.toLowerCase()
-  if (row.buyer_address !== wallet && row.seller_address !== wallet) {
-    throw new CommerceError(404, "order not found")
-  }
-  if (row.status !== "accepted") throw new CommerceError(409, `order is ${row.status}`)
-  const updated = await prisma.agentOrder.update({ where: { id }, data: { status: "cancelled" } })
+  const updated = await withOrderLock(id, async (tx) => {
+    const row = await tx.agentOrder.findUnique({ where: { id } })
+    if (!row) throw new CommerceError(404, "order not found")
+    const wallet = owner.toLowerCase()
+    if (row.buyer_address !== wallet && row.seller_address !== wallet) {
+      throw new CommerceError(404, "order not found")
+    }
+    if (row.status !== "accepted") throw new CommerceError(409, `order is ${row.status}`)
+    return tx.agentOrder.update({ where: { id }, data: { status: "cancelled" } })
+  })
   const view = orderView(updated)
   notify([updated.buyer_address, updated.seller_address], "commerce.order_cancelled", view)
   return view
