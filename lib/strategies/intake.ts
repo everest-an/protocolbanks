@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto"
 import { Prisma } from "@prisma/client"
 import { prisma } from "@/lib/prisma"
+import { sanitizeUntrustedText } from "@/lib/security/prompt-safety"
 import type { StrategyCandidateView, StrategySubmissionInput, StrategyType } from "./types"
 
 const GITHUB_API = "https://api.github.com"
@@ -157,8 +158,8 @@ export async function submitStrategy(
     input.strategyType ?? (gitHub ? "code" : "logic")
 
   let sourceKey: string
-  let name = input.name?.trim().slice(0, 160) || ""
-  let summary = input.notes?.trim().slice(0, 1000) || null
+  let name = sanitizeUntrustedText(input.name ?? "", 160)
+  let summary = sanitizeUntrustedText(input.notes ?? "", 1000) || null
   let license: string | null = "NOASSERTION"
   let stars: number | null = null
   let language: string | null = null
@@ -172,8 +173,8 @@ export async function submitStrategy(
     sourceKey = `github:${gitHub.owner.toLowerCase()}/${gitHub.repo.toLowerCase()}`
     const repo = await fetchGitHubRepo(gitHub.owner, gitHub.repo)
     if (repo) {
-      name = name || repo.full_name
-      summary = summary || (repo.description ?? "").slice(0, 500) || null
+      name = name || sanitizeUntrustedText(repo.full_name, 160)
+      summary = summary || sanitizeUntrustedText(repo.description ?? "", 500) || null
       license = repo.license?.spdx_id ?? "NOASSERTION"
       stars = repo.stargazers_count
       language = repo.language
