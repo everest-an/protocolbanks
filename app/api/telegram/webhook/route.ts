@@ -309,15 +309,26 @@ export async function POST(req: NextRequest) {
       }
       const lines = board.seats.map((seat) => {
         const ret = `${seat.metrics.returnPct >= 0 ? '+' : ''}${seat.metrics.returnPct.toFixed(2)}%`
+        const excess =
+          seat.metrics.excessReturnPct == null
+            ? ''
+            : ` · vsBTC ${seat.metrics.excessReturnPct >= 0 ? '+' : ''}${seat.metrics.excessReturnPct.toFixed(2)}%`
         const tag =
           seat.promotionStatus === 'promoted'
             ? ' · promoted'
             : seat.eligible
               ? ' · eligible'
-              : ''
-        return `${seat.rank}. ${seat.name} · ${seat.family} · ${ret} · $${seat.metrics.equity.toFixed(2)} · ${seat.metrics.closedTrades} closed${tag}`
+              : seat.proposalSource === 'fallback'
+                ? ' · fallback (unranked)'
+                : ''
+        const rank = seat.rank > 0 ? seat.rank : '–'
+        return `${rank}. ${seat.name} · ${seat.family} · ${ret}${excess} · $${seat.metrics.equity.toFixed(2)} · ${seat.metrics.closedTrades} closed${tag}`
       })
-      return `🏁 Model competition（paper）\n${lines.join('\n')}\n\n/comp start · /comp pause <seat> · /comp resume <seat> · /comp promote <seat>`
+      const bench =
+        board.benchmark?.returnPct == null
+          ? ''
+          : `\n基准 BTC 买入持有：${board.benchmark.returnPct >= 0 ? '+' : ''}${board.benchmark.returnPct.toFixed(2)}%（现金=0%）`
+      return `🏁 Model competition（paper）${bench}\n${lines.join('\n')}\n\n/comp start · /comp pause <seat> · /comp resume <seat> · /comp promote <seat>`
     }
     const args = (compMatch[1] ?? '').trim().split(/\s+/).filter(Boolean)
     const sub = (args[0] ?? 'list').toLowerCase()

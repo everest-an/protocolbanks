@@ -23,6 +23,9 @@ interface SeatMetrics {
   fees: number
   estimatedFee: number
   netPnlAfterFee: number
+  benchmarkReturnPct: number | null
+  excessReturnPct: number | null
+  rankScore: number
   closedTrades: number
   openTrades: number
   winRate: number
@@ -51,6 +54,7 @@ interface CompetitionSeat {
   metrics: SeatMetrics
   eligible: boolean
   rank: number
+  ranked: boolean
 }
 
 interface FeePolicy {
@@ -60,9 +64,18 @@ interface FeePolicy {
   basis: "net_profit"
 }
 
+interface CompetitionBenchmark {
+  symbol: "BTC"
+  windowFrom: string
+  windowTo: string
+  returnPct: number | null
+  cashReturnPct: 0
+}
+
 interface CompetitionBoard {
   generatedAt: string
   feePolicy: FeePolicy
+  benchmark?: CompetitionBenchmark
   seats: CompetitionSeat[]
 }
 
@@ -183,8 +196,9 @@ export function CompetitionPanel() {
             <GlassCardDescription>
               Your rule baselines and free OpenRouter models each run a $500 virtual
               seat on BTC/ETH/SOL. The 15m paper cron ticks every seat; promote only
-              after 7+ days, 10+ closed trades, positive net PnL and max drawdown ≤
-              10%. Live execution stays manual.
+              after 30+ days, 20+ closed trades, positive net PnL after a 2× fee
+              stress and max drawdown ≤ 10%. Live execution stays manual and a live
+              pilot requires provisional or validated status.
             </GlassCardDescription>
           </div>
           <div className="flex items-center gap-2">
@@ -234,7 +248,9 @@ export function CompetitionPanel() {
               <tbody>
                 {seats.map((seat) => (
                   <tr key={seat.id} className="border-b border-border/60 align-top">
-                    <td className="py-2 pr-2 tabular-nums text-muted-foreground">{seat.rank}</td>
+                    <td className="py-2 pr-2 tabular-nums text-muted-foreground">
+                      {seat.rank > 0 ? seat.rank : "—"}
+                    </td>
                     <td className="max-w-[190px] py-2 pr-3">
                       <p className="truncate font-medium">{seat.name}</p>
                       <p className="truncate text-[11px] text-muted-foreground" title={seat.model}>
@@ -267,7 +283,11 @@ export function CompetitionPanel() {
                             ? "text-red-500"
                             : "text-muted-foreground"
                       }`}
-                      title={`Net PnL $${seat.metrics.netPnl.toFixed(2)} · est. fee $${seat.metrics.estimatedFee.toFixed(2)} · after fee $${seat.metrics.netPnlAfterFee.toFixed(2)}`}
+                      title={`Net PnL $${seat.metrics.netPnl.toFixed(2)} · est. fee $${seat.metrics.estimatedFee.toFixed(2)} · after fee $${seat.metrics.netPnlAfterFee.toFixed(2)}${
+                        seat.metrics.excessReturnPct === null
+                          ? ""
+                          : ` · vs BTC ${seat.metrics.excessReturnPct >= 0 ? "+" : ""}${seat.metrics.excessReturnPct.toFixed(2)}%`
+                      }`}
                     >
                       {seat.metrics.returnPct > 0 ? "+" : ""}
                       {seat.metrics.returnPct.toFixed(2)}%
@@ -355,9 +375,17 @@ export function CompetitionPanel() {
               .
             </p>
             <p>
+              Rank = risk-adjusted excess return: (return − BTC buy &amp; hold) ÷ max(1, max
+              drawdown %). Cash control = 0%.{" "}
+              {board.benchmark?.returnPct != null
+                ? `Benchmark BTC buy & hold over the race window: ${board.benchmark.returnPct >= 0 ? "+" : ""}${board.benchmark.returnPct.toFixed(2)}%.`
+                : "Benchmark BTC buy & hold unavailable."}{" "}
+              Fallback seats and seats with fewer than 5 closed trades are shown but not ranked.
+            </p>
+            <p>
               Snapshot {new Date(board.generatedAt).toLocaleString()} · {seats.length}{" "}
               seats · paper accounts only. Promotion marks the seat for live review; it
-              does not open a live order.
+              does not open a live order, and live pilot requires provisional/validated status.
             </p>
           </div>
         )}
