@@ -1,6 +1,7 @@
 import {
   aggregateRegimes,
   classifyWindow,
+  classifyWindowLagged,
   type FoldRegime,
 } from "../strategies/regimes"
 
@@ -121,5 +122,28 @@ describe("regime aggregation", () => {
       winRate: 0,
     })
     expect(matrix["dispersion:low_dispersion"].folds).toBe(3)
+  })
+})
+
+describe("lagged regime labels (no lookahead)", () => {
+  test("labels the window from the 30 days before it, not from the window itself", () => {
+    const labelBars = 30 * 24
+    const windowBars = 10 * 24
+    const closes = [...linear(100, 120, labelBars), ...linear(120, 120, windowBars)]
+    const flat = Array.from({ length: labelBars + windowBars }, () => 100)
+    const market = [series("BTC", closes), series("ETH", flat), series("SOL", flat)]
+    const windowStart = START + labelBars * HOUR
+    const windowEnd = windowStart + windowBars * HOUR
+
+    expect(classifyWindow(market, windowStart, windowEnd, CONFIG, "1h").trend).toBe("chop")
+    const lagged = classifyWindowLagged(market, windowStart, windowEnd, CONFIG, "1h")
+    expect(lagged).not.toBeNull()
+    expect(lagged!.trend).toBe("trend_up")
+  })
+
+  test("returns null when there is not enough history before the window", () => {
+    const market = [series("BTC", linear(100, 110, 120))]
+    const windowStart = START + 10 * HOUR
+    expect(classifyWindowLagged(market, windowStart, windowStart + 24 * HOUR, CONFIG, "1h")).toBeNull()
   })
 })
