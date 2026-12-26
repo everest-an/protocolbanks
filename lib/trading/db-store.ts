@@ -221,7 +221,7 @@ export async function recordTradeClosed(walletAddress: string, trade: ClosedTrad
           : {}),
       },
       orderBy: { opened_at: "desc" },
-      select: { id: true, fees: true },
+      select: { id: true },
     })
     if (open) {
       await prisma.tradeRecord.update({
@@ -229,7 +229,9 @@ export async function recordTradeClosed(walletAddress: string, trade: ClosedTrad
         data: {
           exit_price: trade.exitPrice,
           pnl: trade.pnl,
-          fees: (open.fees ?? 0) + trade.fees,
+          // ClosedTradeInput.fees is the round-trip total (entry + exit), which
+          // already includes the entry fee stored on the open row.
+          fees: trade.fees,
           status: "closed",
           closed_at: new Date(),
         },
