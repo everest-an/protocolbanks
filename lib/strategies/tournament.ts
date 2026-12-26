@@ -11,6 +11,7 @@ import {
 } from "./backtest"
 import { ensureCuratedCandidates } from "./curated"
 import { loadTournamentMarket, type MarketBar } from "./market-data"
+import { registerTrials } from "./trials"
 import type { TournamentLeaderboard } from "./types"
 
 function splitWindows(bars: MarketBar[]): MarketBar[][] {
@@ -128,6 +129,20 @@ export async function runStrategyTournament(days = 90): Promise<TournamentRunRes
   }
 
   await prisma.strategyEvaluation.createMany({ data: rows })
+
+  await registerTrials(
+    variants.map((variant) => ({
+      protocol: "tournament-90d",
+      family: variant.family,
+      variantLabel: variant.label,
+      params: { ...variant.params },
+      dataset: `hyperliquid:BTC/ETH/SOL:1h:${days}d`,
+      windowStart: new Date(primaryBars[0].t).toISOString(),
+      windowEnd: new Date(primaryBars[primaryBars.length - 1].t).toISOString(),
+      source: "tournament",
+      runId,
+    })),
+  )
 
   for (const family of ["momentum", "mean_reversion", "funding_carry"] as StrategyFamily[]) {
     const candidate = curated.get(family)
