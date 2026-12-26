@@ -19,6 +19,21 @@ import {
   type RegimeMatrix,
 } from "./regimes"
 import { bootstrapPValue } from "./validation-v2"
+import {
+  bonferroniP,
+  deflatedSharpeRatio,
+  excessKurtosis,
+  mean as sampleMean,
+  probabilityOfBacktestOverfitting,
+  skewness,
+  stdDev,
+} from "./stats"
+import {
+  countRegisteredTrials,
+  effectiveTrialCount,
+  registerTrials,
+  type StrategyTrialInput,
+} from "./trials"
 
 /**
  * Exact 1h validation on Gate's recent 10,000 points (~416 days). This is the
@@ -28,11 +43,16 @@ import { bootstrapPValue } from "./validation-v2"
  */
 
 const DAY_MS = 86_400_000
+const PROTOCOL = "v2-exact-1h-gate"
+const DATASET = "gate.io:BTC/ETH/SOL:1h:400d"
 const DAYS = 400
 const WARMUP_DAYS = 60
 const TRAIN_DAYS = 60
 const TEST_DAYS = 30
 const STEP_DAYS = 30
+const ADJUSTED_P_GATE = 0.1
+const DSR_GATE = 0.9
+const PBO_GATE = 0.5
 
 export interface FamilyExact1h {
   family: StrategyFamily
@@ -45,6 +65,9 @@ export interface FamilyExact1h {
   trades: number
   nominalP: number
   adjustedP: number
+  trialFactor: number
+  deflatedSharpe: number
+  pbo: number | null
   passed: boolean
   validationStatus: "provisional" | "failed"
   regimes: RegimeMatrix
@@ -131,6 +154,21 @@ export async function runExact1hValidation(): Promise<Exact1hSummary> {
     const familyVariants = variants.filter((variant) => variant.family === family)
     const start = market[0].bars[0].t
     const end = market[0].bars[market[0].bars.length - 1].t
+    await registerTrials(
+      familyVariants.map(
+        (variant): StrategyTrialInput => ({
+          protocol: PROTOCOL,
+          family,
+          variantLabel: variant.label,
+          params: { ...variant.params },
+          dataset: DATASET,
+          windowStart: new Date(start).toISOString(),
+          windowEnd: new Date(end).toISOString(),
+          source: "validation",
+          runId,
+        }),
+      ),
+    )
     const folds: Array<{
       fold: number
       testStart: number
@@ -140,6 +178,7 @@ export async function runExact1hValidation(): Promise<Exact1hSummary> {
       test: AggregateMetrics
       regime: FoldRegime
     }> = []
+    const variantTestReturns: number[][] = familyVariants.map(() => [])
 
     for (
       let offset = WARMUP_DAYS * DAY_MS;
@@ -161,13 +200,23 @@ export async function runExact1hValidation(): Promise<Exact1hSummary> {
         if (!best || score > best.score) best = { variant, score }
       }
       if (!best) continue
-      const test = variantTest(family, testMarket, best.variant.params)
+      const chosen = best.variant
+      const test = variantTest(family, testMarket, chosen.params)
+      familyVariants.forEach((variant, variantIndex) => {
+        if (variant.label === chosen.label) {
+          variantTestReturns[variantIndex].push(test.returnPct)
+          return
+        }
+        variantTestReturns[variantIndex].push(
+          variantTest(family, testMarket, variant.params).returnPct,
+        )
+      })
       folds.push({
         fold: folds.length + 1,
         testStart: trainEnd,
         testEnd,
-        label: best.variant.label,
-        params: best.variant.params,
+        label: chosen.label,
+        params: chosen.params,
         test,
         regime: classifyWindow(market, trainEnd, testEnd, regimeConfig, "1h"),
       })
@@ -179,14 +228,36 @@ export async function runExact1hValidation(): Promise<Exact1hSummary> {
     const positiveFolds = returns.filter((value) => value > 0).length
     const trades = folds.reduce((sum, fold) => sum + fold.test.trades, 0)
     const nominalP = bootstrapPValue(returns)
-    const adjustedP = Math.min(1, nominalP * 45)
+    const registered = await countRegisteredTrials(PROTOCOL, family)
+    const trialFactor = effectiveTrialCount(familyVariants.length, registered)
+    const adjustedP = bonferroniP(nominalP, trialFactor)
+    const foldFractions = returns.map((value) => value / 100)
+    const foldStd = stdDev(foldFractions)
+    const deflatedSharpe = round(
+      deflatedSharpeRatio({
+        sharpe: foldStd > 0 ? sampleMean(foldFractions) / foldStd : 0,
+        observations: foldFractions.length,
+        skewness: skewness(foldFractions),
+        excessKurtosis: excessKurtosis(foldFractions),
+        trials: trialFactor,
+      }).dsr,
+      4,
+    )
+    const pbo = probabilityOfBacktestOverfitting(
+      variantTestReturns.map((series) => series.map((value) => value / 100)),
+      { slices: 8 },
+    )
+    const pboValue = pbo === null ? null : round(pbo, 4)
     const passed =
       aggregate.totalReturnPct > 0 &&
       aggregate.sharpe > 0.5 &&
       aggregate.maxDrawdownPct <= 15 &&
       positiveFolds / folds.length >= 0.5 &&
       trades >= 20 &&
-      nominalP < 0.1
+      adjustedP < ADJUSTED_P_GATE &&
+      deflatedSharpe >= DSR_GATE &&
+      pbo !== null &&
+      pbo <= PBO_GATE
     const validationStatus = passed ? "provisional" : "failed"
     const regimes = aggregateRegimes(
       folds.map((fold) => ({ regime: fold.regime, returnPct: fold.test.returnPct })),
@@ -223,6 +294,9 @@ export async function runExact1hValidation(): Promise<Exact1hSummary> {
             trades,
             nominalP: round(nominalP, 4),
             adjustedP: round(adjustedP, 4),
+            trialFactor,
+            deflatedSharpe,
+            pbo: pboValue,
             validationStatus: nextStatus,
             regimes,
           },
@@ -265,6 +339,9 @@ export async function runExact1hValidation(): Promise<Exact1hSummary> {
             trades,
             nominalP: round(nominalP, 4),
             adjustedP: round(adjustedP, 4),
+            trialFactor,
+            deflatedSharpe,
+            pbo: pboValue,
           } as unknown as Prisma.InputJsonValue,
           score: aggregate.sharpe,
           passed,
@@ -283,6 +360,9 @@ export async function runExact1hValidation(): Promise<Exact1hSummary> {
       trades,
       nominalP: round(nominalP, 4),
       adjustedP: round(adjustedP, 4),
+      trialFactor,
+      deflatedSharpe,
+      pbo: pboValue,
       passed,
       validationStatus: nextStatus === "failed" ? "failed" : "provisional",
       regimes,
