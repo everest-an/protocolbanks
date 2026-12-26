@@ -414,8 +414,8 @@ describe("TradingAgent — live exits (take-profit, stop-loss, halt)", () => {
     expect(call.reduceOnly).toBe(true)
     expect(call.sizeUsd).toBeCloseTo(78, 6) // 0.001 BTC at 78000
     expect(store.get().positions).toHaveLength(0)
-    // 30 margin returned + 18.00 gross - 0.0312 exit fee
-    expect(store.get().cash).toBeCloseTo(117.97, 2)
+    // 30 margin returned + 18.00 gross - 0.0351 exit fee (0.045% taker fee)
+    expect(store.get().cash).toBeCloseTo(117.96, 2)
     expect(store.get().activity.some((a) => a.text.includes("take-profit"))).toBe(true)
     expect(recordTradeClosed).toHaveBeenCalledWith(
       WALLET,

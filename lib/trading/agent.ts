@@ -7,8 +7,9 @@
  *   top-by-volume universe → open new positions within risk limits
  *   → record equity + activity → persist.
  *
- * Fills are SIMULATED at real mark prices with fees + slippage applied.
- * No real funds are ever at risk in paper mode.
+ * Fills are SIMULATED at real mark prices with fees + slippage applied, and
+ * open positions accrue hourly funding on their notional (same cost model as
+ * the walk-forward backtest). No real funds are ever at risk in paper mode.
  */
 
 import { HyperliquidClient, type AssetCtx } from "./hyperliquid"
@@ -20,10 +21,17 @@ import {
 } from "./strategy-runtime"
 import { toRuntimeStrategy } from "./deployment-runtime"
 import {
+  isCrossSectionalFamily,
+  rankCrossSectionalLegs,
+  shouldRebalanceCrossSectional,
+} from "./cross-sectional-runtime"
+import {
   dailyRisk,
   positionNotional,
   slippedPrice,
   passesUniverseFilters,
+  fundingAccrualUsd,
+  hourlyFundingRate,
   DEFAULT_RISK,
   type RiskConfig,
 } from "./risk"
@@ -486,6 +494,7 @@ export class TradingAgent {
   }
 
   private markPositions(ctxByCoin: Map<string, AssetCtx>): void {
+    const now = Date.now()
     this.store.mutate((s) => {
       for (const p of s.positions) {
         const ctx = ctxByCoin.get(p.symbol)
@@ -494,7 +503,22 @@ export class TradingAgent {
         if (!Number.isFinite(mark) || mark <= 0) continue
         p.mark = mark
         const dir = p.side === "long" ? 1 : -1
-        p.pnl = Number((p.size * (mark - p.entry) * dir).toFixed(2))
+        const openedMs = Date.parse(p.openedAt)
+        if (Number.isFinite(openedMs) && openedMs > 0) {
+          const elapsedHours = Math.max(0, Math.floor((now - openedMs) / 3_600_000))
+          const charged = p.fundingHours ?? 0
+          if (elapsedHours > charged) {
+            const delta = fundingAccrualUsd({
+              side: p.side,
+              notionalUsd: p.size * p.entry,
+              hourlyRate: hourlyFundingRate(ctx.funding),
+              hours: elapsedHours - charged,
+            })
+            p.fundingAccrued = Number(((p.fundingAccrued ?? 0) + delta).toFixed(6))
+            p.fundingHours = elapsedHours
+          }
+        }
+        p.pnl = Number((p.size * (mark - p.entry) * dir + (p.fundingAccrued ?? 0)).toFixed(2))
         p.pnlPct = p.allocated > 0 ? Number(((p.pnl / p.allocated) * 100).toFixed(2)) : 0
       }
       this.refreshAccount(s)
@@ -515,6 +539,8 @@ export class TradingAgent {
         reason = `take-profit +${takeProfitPct * 100}% hit`
       } else if (p.pnlPct <= -stopLossPct * 100) {
         reason = `stop-loss -${stopLossPct * 100}% hit`
+      } else if (this.strategy && isCrossSectionalFamily(this.strategy.family)) {
+        // Cross-sectional legs rotate on the rebalance clock; TP / SL / daily kill still apply.
       } else {
         // Signal fade: exit when the deployed strategy says the edge is gone.
         const candles = await this.client
@@ -608,7 +634,9 @@ export class TradingAgent {
         const pos = s.positions[idx]
         const exitNotional = result.avgPx * result.totalSz
         const entryNotional = pos.entry * pos.size
-        const gross = pos.side === "long" ? exitNotional - entryNotional : entryNotional - exitNotional
+        const gross =
+          (pos.side === "long" ? exitNotional - entryNotional : entryNotional - exitNotional) +
+          (pos.fundingAccrued ?? 0)
         const exitFee = exitNotional * this.risk.feeRate
         const entryFee = entryNotional * this.risk.feeRate
         closedSize = pos.size
@@ -797,6 +825,9 @@ export class TradingAgent {
       this.noteGuard("Waiting for a prior UNCERTAIN order to be verified - no new entries this tick.")
       return false
     }
+    if (this.strategy && isCrossSectionalFamily(this.strategy.family)) {
+      return this.rebalanceCrossSectional(this.strategy, ctxByCoin)
+    }
     let traded = false
 
     // Rank top-by-volume universe. A deployed strategy only trades the coins
@@ -944,6 +975,81 @@ export class TradingAgent {
       traded = true
     }
 
+    return traded
+  }
+
+  /**
+   * Cross-sectional rotation: on the rebalance clock, close the current legs
+   * and open the new long-top / short-bottom pair(s) from the ranked lookback
+   * returns. TP, SL and the daily kill switch still run in applyExits.
+   */
+  private async rebalanceCrossSectional(
+    strategy: RuntimeStrategy,
+    ctxByCoin: Map<string, AssetCtx>,
+  ): Promise<boolean> {
+    const st = this.state()
+    const now = Date.now()
+    const due = shouldRebalanceCrossSectional({
+      rebalanceBars: strategy.params.rebalanceBars,
+      positionOpenedAt: st.positions.map((p) => p.openedAt),
+      now,
+    })
+    if (!due) return false
+
+    const closesByCoin: Record<string, number[]> = {}
+    await Promise.all(
+      strategy.coins.map(async (coin) => {
+        const candles = await this.client
+          .candles(coin, CANDLE_INTERVAL, CANDLE_LOOKBACK_DAYS)
+          .catch(() => [])
+        if (candles.length < 20) return
+        closesByCoin[coin] = candles.map((c) => c.c)
+      }),
+    )
+    const legs = rankCrossSectionalLegs({
+      closesByCoin,
+      params: strategy.params,
+      maxLegs: this.risk.maxPositions,
+    })
+    if (legs.length === 0) return false
+
+    let traded = false
+    for (const position of [...this.state().positions]) {
+      const pnl = await this.closePosition(position)
+      if (pnl === null) continue
+      traded = true
+      this.log(
+        "close",
+        `Rebalance: closed ${position.symbol} ${position.side} ${pnl >= 0 ? "+" : "-"}$${Math.abs(pnl).toFixed(2)} (cross-sectional rebalance)`,
+        Number(pnl.toFixed(2)),
+      )
+      this.notifyOwner("closed", {
+        symbol: position.symbol,
+        side: position.side,
+        pnl,
+        reason: "cross-sectional rebalance",
+      })
+    }
+
+    const mode = strategy.params.crossSectionalMode ?? "momentum"
+    for (const leg of legs) {
+      const ctx = ctxByCoin.get(leg.coin)
+      const markPx = ctx ? parseFloat(ctx.markPx) : Number.NaN
+      if (!Number.isFinite(markPx) || markPx <= 0) continue
+      const sig: Signal = {
+        coin: leg.coin,
+        side: leg.side,
+        score: Math.min(1, Math.max(0.05, leg.score)),
+        momentumZ: 0,
+        funding: ctx ? parseFloat(ctx.funding) || 0 : 0,
+        volumeUsd: ctx ? parseFloat(ctx.dayNtlVlm) || 0 : 0,
+        markPx,
+        reason: `cross-sectional ${mode} ${leg.rankValue >= 0 ? "+" : ""}${(leg.rankValue * 100).toFixed(2)}% over ${strategy.params.lookback}h`,
+      }
+      const result = await this.executeEntry(sig)
+      if (result.note) this.noteGuard(result.note)
+      if (result.ok) traded = true
+    }
     return traded
   }
 

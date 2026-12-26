@@ -21,6 +21,13 @@ export interface Position {
   leverage: number
   reason: string
   openedAt: string // ISO
+  /**
+   * Internal accounting (not exposed to the dashboard): hourly funding accrued
+   * into `pnl` since the position opened. Signed USD — negative means paid.
+   */
+  fundingAccrued?: number
+  /** Internal accounting: whole funding hours already charged on this position. */
+  fundingHours?: number
 }
 
 export interface ActivityItem {

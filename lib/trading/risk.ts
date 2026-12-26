@@ -6,7 +6,7 @@
  *   2. Position sizing (fraction of equity, min notional)
  *   3. Per-trade exits (take profit / stop loss / signal fade)
  *   4. Daily circuit breakers (stop new entries, kill all)
- *   5. Cost model (fees + slippage applied to every paper fill)
+ *   5. Cost model (fees + slippage on every fill, hourly funding on open notional)
  */
 
 export interface RiskConfig {
@@ -43,7 +43,11 @@ export const DEFAULT_RISK: RiskConfig = {
   stopLossPct: 0.15,
   dailyLossStopPct: 0.05,
   dailyLossKillPct: 0.08,
-  feeRate: 0.0004,
+  // Same cost model as the walk-forward validation (lib/strategies/backtest.ts:
+  // FEE_RATE 0.00045 + SLIPPAGE_RATE 0.0005 per side + hourly funding). A paper
+  // seat must not be scored on cheaper assumptions than the validation that
+  // decides whether it may go live.
+  feeRate: 0.00045,
   slippageRate: 0.0005,
   leverage: 2,
   approvalMode: "auto",
@@ -77,6 +81,31 @@ export function slippedPrice(markPx: number, side: "long" | "short", cfg: RiskCo
 /** Round-trip cost in USD for a given notional (fee on entry + fee on exit). */
 export function roundTripCostUsd(notional: number, cfg: RiskConfig): number {
   return notional * cfg.feeRate * 2
+}
+
+/** Hourly funding rate from venue context (e.g. "0.0000125" → 0.0000125/h = 0.00125%/h). */
+export function hourlyFundingRate(raw: string | number | null | undefined): number {
+  const rate = typeof raw === "number" ? raw : parseFloat(String(raw ?? ""))
+  return Number.isFinite(rate) && rate !== 0 ? rate : 0
+}
+
+/**
+ * Funding PnL for holding `notionalUsd` for `hours` whole hours at `hourlyRate`.
+ * Positive funding → longs pay shorts. Matches the backtest formula
+ * (`-side * notional * funding` per bar) so paper seats and validation charge
+ * the same carry. Returns the signed USD delta (negative = cost).
+ */
+export function fundingAccrualUsd(input: {
+  side: "long" | "short"
+  notionalUsd: number
+  hourlyRate: number
+  hours: number
+}): number {
+  if (!Number.isFinite(input.notionalUsd) || input.notionalUsd <= 0) return 0
+  if (!Number.isFinite(input.hourlyRate) || input.hourlyRate === 0) return 0
+  if (!Number.isFinite(input.hours) || input.hours <= 0) return 0
+  const dir = input.side === "long" ? 1 : -1
+  return -dir * input.notionalUsd * input.hourlyRate * input.hours
 }
 
 export function passesUniverseFilters(volumeUsd: number, markPx: number, cfg: RiskConfig): boolean {
