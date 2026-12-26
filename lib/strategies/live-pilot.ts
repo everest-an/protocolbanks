@@ -3,9 +3,9 @@
  *
  * This is intentionally narrow: operators must explicitly confirm risk, the
  * wallet must be a live approved account with no open positions, the budget is
- * capped, and unvalidated candidates are only accepted if they have passed the
- * paper promotion gate (seat promoted + candidate screened). No background job
- * can create a live pilot; auto-live remains off.
+ * capped, and the candidate must be provisional or validated. A short paper
+ * streak (seat promoted) is not validation and is no longer accepted as a
+ * waiver. No background job can create a live pilot; auto-live remains off.
  */
 import { Prisma } from "@prisma/client"
 import { prisma } from "@/lib/prisma"
@@ -45,7 +45,7 @@ export interface LivePilotPreview {
   candidateId: string
   candidateName: string
   validationStatus: string
-  fundedVia: "validated" | "paper_gate_waiver"
+  fundedVia: "validated"
   maxBudgetUsd: number
   accountLive: boolean
   agentApproved: boolean
@@ -83,13 +83,9 @@ async function resolvePilotCandidate(candidateId: string) {
   })
 
   const validated = ["provisional", "validated"].includes(candidate.validation_status)
-  const paperGatePassed =
-    candidate.status === "screened" &&
-    seat?.promotion_status === "promoted" &&
-    seat.status === "active"
-  if (!validated && !paperGatePassed) {
+  if (!validated) {
     throw new LivePilotError(
-      "Candidate is not eligible for live pilot: needs provisional/validated status, or screened + promoted paper seat",
+      "Candidate is not eligible for live pilot: validation_status must be provisional or validated (a short paper streak is not validation)",
     )
   }
 
@@ -120,7 +116,7 @@ async function resolvePilotCandidate(candidateId: string) {
     seat,
     params,
     family,
-    fundedVia: validated ? ("validated" as const) : ("paper_gate_waiver" as const),
+    fundedVia: "validated" as const,
   }
 }
 
