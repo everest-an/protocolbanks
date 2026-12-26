@@ -84,24 +84,24 @@ export async function ensureCuratedCandidates(): Promise<Map<StrategyFamily, { i
         license: "PROPRIETARY",
         strategy_type: "logic",
         status: "discovered",
-        runtime_supported: !spec.family.startsWith("cross_sectional"),
+        runtime_supported: true,
         tags: spec.tags,
         metadata: {
           curated: true,
           family: spec.family,
-          runtime: spec.family.startsWith("cross_sectional") ? "unsupported" : "supported",
+          runtime: "supported",
         } as Prisma.InputJsonValue,
       },
       update: {
         name: spec.name,
         summary: spec.summary,
-        runtime_supported: !spec.family.startsWith("cross_sectional"),
+        runtime_supported: true,
         tags: spec.tags,
         last_seen_at: new Date(),
         metadata: {
           curated: true,
           family: spec.family,
-          runtime: spec.family.startsWith("cross_sectional") ? "unsupported" : "supported",
+          runtime: "supported",
         } as Prisma.InputJsonValue,
       },
     })
