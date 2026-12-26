@@ -58,11 +58,24 @@ bucket as a new hypothesis to test with a lagged filter and fresh walk-forward.
 - The operator must review, save, and re-run validation. An AI suggestion is a
   hypothesis, not validation.
 
+## Lagged labels (no lookahead)
+
+`classifyWindowLagged(market, start, end, config, interval)` labels a window from
+the 30 days ending `lagBars` (default 1) **before** `start` — only data that was
+available at decision time. It returns `null` when the label window has less
+than 50% of its bars.
+
+The v2 walk-forward stores this lagged matrix as `regimesLagged` (and per fold
+`regimeLagged`) next to the descriptive contemporaneous `regimes`. Use the
+lagged matrix — not the contemporaneous one — when testing a regime filter, and
+walk-forward the filter itself on fresh folds.
+
 ## Limits
 
 - Test folds are 30 days; some regime buckets have only 1–3 folds.
-- Regime labels are contemporaneous; a live filter must add a lag and be
-  walk-forward tested itself.
+- The contemporaneous `regimes` is descriptive only; the lagged `regimesLagged`
+  removes lookahead but still needs a walk-forward-tested filter before any
+  live use.
 - The matrix does not promote a candidate; the normal gates and paper forward
   still apply.
 - No LLM keys → the AI endpoint returns 503; manual thresholds still work.

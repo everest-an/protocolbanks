@@ -1,4 +1,4 @@
-# Cross-sectional mean reversion (validation-only)
+# Cross-sectional mean reversion
 
 ## Idea
 
@@ -10,8 +10,10 @@ existing cross-sectional momentum family and a test of short-horizon reversal.
 
 - Same v2 / exact 1h folds, costs and gates as the other families.
 - 6 variants: lookback 24/48/96 bars, rebalance 12/24 bars, topN 1.
-- Validation-only: the paper runtime is single-asset and does not support
-  portfolio allocation, so `runtime_supported=false` and deployment is blocked.
+- Runtime: `runtime_supported = true` — `TradingAgent.rebalanceCrossSectional`
+  ranks the three coins via `lib/trading/cross-sectional-runtime.ts` and rotates
+  legs on the rebalance clock (legs clamped to `maxPositions`; manual approval
+  mode applies to single-asset entries only).
 
 ## Independent check (Hyperliquid, 180 days, 1h)
 
@@ -29,9 +31,10 @@ meaningful measure. This is not an edge.
 
 ## Gate validation
 
-The 730-day 2h and 400-day 1h runs will be filled by the daily validation cron
-when Gate is reachable. The candidate stays `validation-only` and cannot be
-deployed regardless of the result until a portfolio runtime exists.
+The 730-day 2h and 400-day 1h runs are filled by the daily validation cron. The
+candidate is deployable to paper like any other family — but only its
+`validation_status` (`provisional` / `validated`) decides whether it may go
+further; the negative evidence above stands.
 
 ## Verdict
 

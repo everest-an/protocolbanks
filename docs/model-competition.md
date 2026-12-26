@@ -50,29 +50,81 @@ widen risk, or place orders directly.
   "fundingWeight": 0,
   "takeProfitPct": 0.03,
   "stopLossPct": 0.02,
-  "rationale": "short reason"
+  "rationale": "short reason",
+  "hypothesis": "economic mechanism, expected regime, and what would invalidate it",
+  "confidence": 0.55
 }
 ```
 
 Ranges are clamped in `parseCompetitionProposal` (lookback 6–96; momentum entry
 0.3–1.5; mean-reversion entry 0.8–2.5; funding-carry entry 0.000005–0.00005;
-TP 1–5%; SL 1–3%).
+TP 1–5%; SL 1–3%; `confidence` 0–1, default 0.5; `hypothesis` ≤ 300 chars).
+`hypothesis` and `confidence` are stored on the seat `params`.
+
+## Hypothesis, confidence & calibration
+
+Each LLM proposal states a falsifiable hypothesis (mechanism + expected regime +
+invalidation) and a subjective confidence (0–1) that the exact parameters have
+positive expectancy after fees. The leaderboard exposes `hypothesis` and
+`confidence` per seat and a top-level `calibration` array
+(`modelCalibration` in `lib/strategies/competition.ts`):
+
+- only `proposal_source = llm` seats with at least `MIN_RANKED_TRADES` closed
+  trades are counted;
+- outcome = 1 when the seat's excess (or raw) return is positive, else 0;
+- per model: `seats`, `meanConfidence`, `hitRate`, `brier = mean((confidence −
+  outcome)²)` (lower is better), sorted by Brier ascending.
+
+Calibration is a research signal about the model — not a promotion input;
+promotion still requires the paper gates.
+
+## Weekly re-proposal
+
+`reproposeStaleSeats(owner, now)` picks active, unpromoted, non-rule seats whose
+`last_proposed_at` is at least `REPROPOSAL_DAYS` (7) old, asks the model again,
+and replaces the seat + active paper deployment params (same ledger keeps
+running) with the new proposal; the model's cached trading agent is invalidated.
+A failed model call keeps the old params and records `last_error` /
+`last_proposed_at`. `ensureAllCompetitionSeats` (daily cron) calls it per owner.
 
 ## Leaderboard and promotion
 
 `GET /api/strategies/competition` returns equity, return %, max drawdown, net
-PnL, fees, closed/open trades, win rate and rank. A seat is **eligible** only
-when all are true:
+PnL, fees, **BTC buy & hold benchmark / excess return**, closed/open trades,
+win rate, `rankScore`, rank and `ranked`. The response also carries a top-level
+`benchmark` block: BTC buy & hold over the race window plus the cash control
+(0%).
 
-- at least 7 days since the seat started,
-- at least 10 closed trades,
-- positive net PnL (after fees),
-- positive return,
-- max drawdown ≤ 10%.
+**Ranking.** A seat is ranked only when it is not a fallback seat and has at
+least `MIN_RANKED_TRADES` (5) closed trades. Ranked seats are ordered by
+`rankScore = (returnPct − benchmarkReturnPct, or returnPct when the benchmark is
+unavailable) ÷ max(1, maxDrawdownPct)`; unranked seats keep `rank = 0` (shown as
+“—”) and sort after the ranked table. A seat that cannot beat cash (0%) must
+not lead a race.
+
+**Costs.** Paper seats and the validation backtest share one cost model:
+fee 0.045% + slippage 0.05% per side, plus **hourly funding on the open
+notional** (`fundingAccrualUsd` in `lib/trading/risk.ts`; booked into position
+PnL each tick, whole hours only). `TradeRecord.pnl` is already net of fees and
+funding; `TradeRecord.fees` is the round-trip fee (entry + exit). The leaderboard
+`netPnl` is the sum of `pnl` — it never subtracts `fees` a second time.
+
+A seat is **eligible** for promotion only when all are true:
+
+- active, not a `fallback` seat,
+- at least `MIN_PROMOTION_DAYS` = 30 days since the seat started,
+- at least `MIN_PROMOTION_TRADES` = 20 closed trades,
+- positive return (`returnPct > 0`),
+- max drawdown ≤ 10%,
+- positive net PnL **after a 2× fee stress** (the round-trip fees are charged a
+  second time) **and** the estimated performance fee:
+  `netPnl − fees − estimatedFee > 0` (reported as `metrics.stressNetPnlAfterFee`).
 
 `POST /api/strategies/competition/promote` marks an eligible seat `promoted`
 and the candidate `screened` for live review. It does **not** open a live order;
-live execution still requires the normal operator path and existing gates.
+live execution still requires the normal operator path, and a live pilot in turn
+requires `validation_status` to be `provisional` or `validated` (a promoted
+paper seat is no longer a waiver).
 
 ## Strategy usage fee
 
@@ -124,15 +176,18 @@ Mutations are private-chat only; groups can only view.
 
 ## Limits
 
-- Proposals are generated when the seats are created; weekly re-proposal /
-  seat rotation is not implemented yet.
+- Proposals are generated at seat creation and refreshed weekly (7 days) by the
+  daily cron; the paper ledger keeps running across a re-proposal, so a seat's
+  long-run stats mix proposal eras (its `lastProposedAt` shows the current era).
 - Free models can be slow, rate-limited, or return reasoning-only/empty content;
-  fallback seats are labelled, not hidden.
-- Paper accounts use simulated fills on real Hyperliquid data; no real funds,
-  no private keys, no custody.
+  fallback seats are labelled, not hidden, are not ranked and cannot be promoted.
+- Paper accounts use simulated fills on real Hyperliquid data with fee + slippage
+  + hourly funding; no real funds, no private keys, no custody.
 - A 7-day paper streak is not a validation claim; it is only a ticket to human
   review. The 2-year walk-forward and exact 1h gates remain the validation
-  standard.
+  standard, and a live pilot requires provisional/validated status.
+- See [strategy principles](strategy-principles.md) for the ranking, benchmark
+  and research-discipline rules.
 
 ## Code
 

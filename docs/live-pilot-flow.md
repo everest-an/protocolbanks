@@ -11,11 +11,10 @@ A wallet can start a live pilot only when all are true:
 2. Zero open positions and no `pendingTrade` in `state_json` (must be flat
    before switching strategy).
 3. No other active `strategy_deployments` for the wallet.
-4. Candidate is `runtime_supported`, `strategy_type = logic`, and either:
-   - `validation_status` is `provisional` or `validated`; or
-   - `status = screened` and its competition seat has
-     `promotion_status = promoted` (manual paper-gate waiver, recorded in
-     deployment metrics).
+4. Candidate is `runtime_supported`, `strategy_type = logic`, and
+   `validation_status` is `provisional` or `validated`. A promoted paper seat
+   (`status = screened`, `promotion_status = promoted`) is **not** accepted as a
+   waiver — a 7-day / 10-trade paper streak is not validation.
 5. Explicit `confirmRisk: true` in the request.
 6. `budgetUsd <= LIVE_PILOT_MAX_USD` (default **$10**, hard max $25).
 
@@ -34,9 +33,9 @@ account state, open positions and cap.
 }
 ```
 Creates a `strategy_deployments` row with `stage = "live"` and `status =
-"active"`. `resolveAgentForWallet` now loads the newest active `stage = "live"`
-deployment for live accounts; legacy live accounts with no live deployment keep
-their existing behavior.
+"active"` (`fundedVia: "validated"`). `resolveAgentForWallet` now loads the
+newest active `stage = "live"` deployment for live accounts; legacy live
+accounts with no live deployment keep their existing behavior.
 
 ## Controls / notes
 
