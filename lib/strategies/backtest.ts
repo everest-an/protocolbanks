@@ -86,6 +86,8 @@ export interface BacktestOptions {
   slippageRate?: number
   /** Additional linear market impact in bps per 1% of hourly bar volume. */
   impactBpsPerPctVolume?: number
+  /** Starting capital in USD (default 10,000). Used by capacity studies so the impact model sees real size. */
+  initialEquityUsd?: number
   /** Volatility-target overlay: annualized target %, scales entry notional down when vol is higher. */
   volTargetPct?: number
   /** Lookback bars for realized vol (default 168h). */
@@ -611,8 +613,14 @@ export function backtestBars(
     Math.max(params.lookback + 2, requiredIndicatorBars, Math.floor(options.warmupBars ?? 0)),
     Math.max(0, bars.length - 1),
   )
-  let realizedEquity = INITIAL_EQUITY
-  let equity = INITIAL_EQUITY
+  const initialEquity =
+    typeof options.initialEquityUsd === "number" &&
+    Number.isFinite(options.initialEquityUsd) &&
+    options.initialEquityUsd > 0
+      ? options.initialEquityUsd
+      : INITIAL_EQUITY
+  let realizedEquity = initialEquity
+  let equity = initialEquity
   let peak = equity
   let worstDrawdown = 0
   let position: { side: 1 | -1; entryPx: number; notional: number } | null = null
@@ -794,7 +802,7 @@ export function backtestBars(
   const wins = tradeReturns.filter((pnl) => pnl > 0).length
 
   return {
-    returnPct: round(((equity / INITIAL_EQUITY) - 1) * 100),
+    returnPct: round(((equity / initialEquity) - 1) * 100),
     buyHoldPct: round(buyHoldPct),
     maxDrawdownPct: round(worstDrawdown),
     sharpe: round(sharpe(equityCurve.slice(metricsStart)), 3),
