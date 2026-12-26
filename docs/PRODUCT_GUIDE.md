@@ -183,7 +183,7 @@ Executed over the 12 most liquid Hyperliquid perps. Long/short.
 | Take-profit / stop-loss | +30% / -15% per position |
 | Daily circuit breakers | 5% → no new entries; 8% → close everything |
 | Leverage (paper model) | 2× |
-| Costs modelled | Taker fee 0.04% + slippage 0.05% per side |
+| Costs modelled | Taker fee 0.045% + slippage 0.05% per side + hourly funding on open notional (same model as validation) |
 | Tick cadence | ~15s (also tick-on-demand when the cockpit is open) |
 
 Entries require |score| above a threshold; exits trigger on TP, SL, signal fade,
