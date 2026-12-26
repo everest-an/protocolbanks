@@ -2407,6 +2407,31 @@ model StrategyCompetitionSeat {
   @@map("strategy_competition_seats")
 }
 
+/// Global trial registry: every strategy variant evaluated on a dataset is a
+/// trial. Multiple-testing corrections use the registry count, not only the
+/// variants inside one run. Append-only by fingerprint; no tenant data.
+model StrategyTrial {
+  id            String    @id @default(uuid())
+  fingerprint   String    @unique
+  protocol      String
+  family        String
+  variant_label String?
+  params        Json
+  dataset       String
+  window_start  DateTime?
+  window_end    DateTime?
+  source        String    @default("validation") // validation | tournament | competition | research
+  outcome       String? // passed | provisional | failed | null (pending)
+  metrics       Json?
+  run_id        String?
+  created_at    DateTime  @default(now())
+
+  @@index([protocol, family])
+  @@index([protocol, created_at])
+  @@index([created_at])
+  @@map("strategy_trials")
+}
+
 /// Public Hyperliquid address being watched. No tenant data; no identity.
 model TrackedTrader {
   id         String   @id @default(uuid())
