@@ -36,6 +36,10 @@ const config = {
     '/node_modules/',
     '/.claude/worktrees/',
   ],
+  modulePathIgnorePatterns: [
+    '<rootDir>/.claude/worktrees/',
+    '<rootDir>/.next/',
+  ],
   moduleFileExtensions: ['ts', 'tsx', 'js', 'jsx', 'json'],
   testTimeout: 30000,
   verbose: true,
