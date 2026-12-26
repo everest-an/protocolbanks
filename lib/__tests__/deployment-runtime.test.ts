@@ -14,7 +14,7 @@ describe("toRuntimeStrategy", () => {
     expect(strategy?.label).toContain("live pilot")
   })
 
-  it.each(["indicator", "liquidation_fade", "cross_sectional_momentum", "unknown"])(
+  it.each(["indicator", "liquidation_fade", "momentum_filtered", "unknown"])(
     "rejects non-runtime family %s instead of silently falling back",
     (family) => {
       expect(
@@ -27,4 +27,31 @@ describe("toRuntimeStrategy", () => {
       ).toBeNull()
     },
   )
+
+  it("maps cross-sectional families with their rotation parameters", () => {
+    const momentum = toRuntimeStrategy({
+      id: "deployment-3",
+      family: "cross_sectional_momentum",
+      params: { lookback: 18, takeProfitPct: 0.03, stopLossPct: 0.02, rebalanceBars: 8, topN: 1 },
+      stage: "paper",
+    })
+    expect(momentum?.params).toMatchObject({
+      lookback: 18,
+      rebalanceBars: 8,
+      topN: 1,
+      crossSectionalMode: "momentum",
+    })
+
+    const reversion = toRuntimeStrategy({
+      id: "deployment-4",
+      family: "cross_sectional_mean_reversion",
+      params: { lookback: 24, takeProfitPct: 0.03, stopLossPct: 0.02 },
+      stage: "paper",
+    })
+    expect(reversion?.params).toMatchObject({
+      rebalanceBars: 12,
+      topN: 1,
+      crossSectionalMode: "mean_reversion",
+    })
+  })
 })

@@ -4,6 +4,7 @@ import {
   type StrategyParams,
 } from "@/lib/strategies/backtest"
 import { clamp, fundingScore, momentumZ, type Signal } from "./strategies"
+import { isCrossSectionalFamily, type CrossSectionalFamily } from "./cross-sectional-runtime"
 
 export type RuntimeFamily =
   | "momentum"
@@ -11,6 +12,7 @@ export type RuntimeFamily =
   | "funding_carry"
   | "trend"
   | "breakout"
+  | CrossSectionalFamily
 
 export interface RuntimeStrategy {
   deploymentId: string | null
@@ -34,6 +36,7 @@ export function evaluateRuntimeSignal(
   strategy: RuntimeStrategy,
 ): Signal | null {
   const { family, params } = strategy
+  if (isCrossSectionalFamily(family)) return null
   const z = momentumZ(closes, params.lookback)
   const markPx = closes[closes.length - 1] ?? 0
   const last = closes.length - 1
@@ -134,6 +137,7 @@ export function shouldExitRuntime(
   strategy: RuntimeStrategy,
 ): boolean {
   const { family, params } = strategy
+  if (isCrossSectionalFamily(family)) return false
   if (family === "funding_carry") return Math.abs(funding) < params.exit
   if (family === "trend") {
     const spread = trendSpread(closes, closes.length - 1, params.lookback)

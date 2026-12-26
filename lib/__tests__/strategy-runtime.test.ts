@@ -99,4 +99,14 @@ describe("strategy runtime", () => {
     expect(shouldExitRuntime(flat, 0, base)).toBe(true)
     expect(shouldExitRuntime(uptrend(), 0, base)).toBe(false)
   })
+
+  test("cross-sectional families are rotated by the portfolio path, not per-coin signals", () => {
+    const xs: RuntimeStrategy = {
+      ...base,
+      family: "cross_sectional_momentum",
+      params: { ...base.params, rebalanceBars: 12, topN: 1, crossSectionalMode: "momentum" },
+    }
+    expect(evaluateRuntimeSignal("BTC", uptrend(), 0, xs)).toBeNull()
+    expect(shouldExitRuntime(uptrend(), 0, xs)).toBe(false)
+  })
 })
