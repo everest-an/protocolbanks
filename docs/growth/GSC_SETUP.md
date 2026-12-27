@@ -14,7 +14,7 @@ GSC 是 Google 收录的加速器：提交 sitemap 后 Google 主动来爬，不
 
 ## 我已经准备好的（等 GSC 接入后自动生效）
 
-- sitemap.xml（11 个 URL：主页/驾驶舱/帮助/5 篇指南/法律页）
+- sitemap.xml（44 个 URL：主页/驾驶舱/帮助/5 篇指南/法律页）
 - 5 篇 FAQ-schema 内容页（AI crypto trading / is AI trading safe / Hyperliquid bot / paper trading / best bots）
 - IndexNow 已提交 Bing/Naver/Yandex（ChatGPT 底层是 Bing）
 - 每周一自动向 IndexNow 推送全部 URL（GitHub Action）
