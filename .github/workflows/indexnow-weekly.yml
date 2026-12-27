@@ -14,22 +14,44 @@ jobs:
       - name: Submit URLs to IndexNow
         env:
           INDEXNOW_KEY: a0044d18004c4365856a804563649758
+          # The canonical host is www (the apex 307-redirects to it), and
+          # IndexNow requires every submitted URL to belong to `host`.
+          SITE_HOST: www.protocolbanks.com
         run: |
           set -euo pipefail
-          # Fetch the live sitemap and extract URLs
-          SITEMAP=$(curl -s "https://protocolbanks.com/sitemap.xml")
-          URLS=$(echo "$SITEMAP" | grep -oP '(?<=<loc>)[^<]+' | head -n 20)
 
-          # Build the JSON payload
-          PAYLOAD=$(echo "$URLS" | node -e "
+          # Key file must be reachable at keyLocation before submitting.
+          curl -fsS "https://${SITE_HOST}/${INDEXNOW_KEY}.txt" > /dev/null
+
+          # Follow redirects (-L) and fail on HTTP errors (-f); read the www sitemap.
+          SITEMAP=$(curl -fsSL "https://${SITE_HOST}/sitemap.xml")
+          URLS=$(printf '%s' "$SITEMAP" | grep -oP '(?<=<loc>)[^<]+' || true)
+          COUNT=$(printf '%s\n' "$URLS" | grep -c . || true)
+          if [ "$COUNT" -eq 0 ]; then
+            echo "No URLs found in sitemap" >&2
+            exit 1
+          fi
+
+          # Submit every URL (IndexNow allows up to 10,000 per request).
+          PAYLOAD=$(printf '%s\n' "$URLS" | node -e "
             let d='';process.stdin.on('data',c=>d+=c).on('end',()=>{
-              const urls=d.split('\n').filter(Boolean).map(u=>u.trim());
-              console.log(JSON.stringify({host:'protocolbanks.com',key:process.env.INDEXNOW_KEY,keyLocation:'https://protocolbanks.com/'+process.env.INDEXNOW_KEY+'.txt',urlList:urls}));
+              const urls=d.split('\n').map(u=>u.trim()).filter(Boolean);
+              console.log(JSON.stringify({
+                host: process.env.SITE_HOST,
+                key: process.env.INDEXNOW_KEY,
+                keyLocation: 'https://' + process.env.SITE_HOST + '/' + process.env.INDEXNOW_KEY + '.txt',
+                urlList: urls,
+              }));
             });
           ")
 
-          echo "Submitting $(echo "$URLS" | wc -l) URLs..."
-          curl -s -o /dev/null -w "IndexNow: %{http_code}\n" \
+          echo "Submitting ${COUNT} URLs to IndexNow..."
+          STATUS=$(curl -sS -o /dev/null -w "%{http_code}" \
             -X POST "https://api.indexnow.org/indexnow" \
             -H "Content-Type: application/json; charset=utf-8" \
-            -d "$PAYLOAD"
+            -d "$PAYLOAD")
+          echo "IndexNow HTTP ${STATUS}"
+          case "$STATUS" in
+            200|202) ;;
+            *) echo "IndexNow rejected the submission (HTTP ${STATUS})" >&2; exit 1 ;;
+          esac
