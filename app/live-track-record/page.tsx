@@ -3,7 +3,7 @@ import Link from "next/link"
 import { TrendingUp, TrendingDown, Shield, Activity, Bot } from "lucide-react"
 
 export const metadata: Metadata = {
-  title: "Track Record — Protocol Bank",
+  title: "Live Track Record: Real-Money Agent PnL — Protocol Bank",
   description:
     "An anonymized record of demo/test and live accounts. A transparency page, not a performance promise or investment advice.",
   alternates: { canonical: "https://www.protocolbanks.com/live-track-record" },

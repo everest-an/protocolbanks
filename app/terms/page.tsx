@@ -5,7 +5,7 @@ import Link from "next/link"
 import type { Metadata } from "next"
 
 export const metadata: Metadata = {
-  title: "Terms of Service — Protocol Bank",
+  title: "Terms of Service — Protocol Bank Agent API",
   description:
     "The terms that govern the Protocol Bank agent commerce API, trading wallet and hosted services. Read before using live funds.",
   alternates: { canonical: "https://www.protocolbanks.com/terms" },

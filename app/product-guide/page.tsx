@@ -143,7 +143,7 @@ function inline(text: string, keyBase: string): React.ReactNode[] {
 }
 
 export const metadata = {
-  title: "Product Guide — Protocol Bank",
+  title: "Product Guide: Every Surface & Its Limits — Protocol Bank",
   description:
     "The complete functional reference for Protocol Bank: every surface, what it does, how to use it, and where its limits are.",
   alternates: { canonical: "https://www.protocolbanks.com/product-guide" },

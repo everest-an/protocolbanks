@@ -4,7 +4,7 @@ import { Shield } from "lucide-react"
 import type { Metadata } from "next"
 
 export const metadata: Metadata = {
-  title: "Privacy Policy — Protocol Bank",
+  title: "Privacy Policy: Wallets, Data & Agent Keys — Protocol Bank",
   description:
     "What Protocol Bank collects, how it is used, and the choices you have across the agent API, wallet and hosted services.",
   alternates: { canonical: "https://www.protocolbanks.com/privacy" },

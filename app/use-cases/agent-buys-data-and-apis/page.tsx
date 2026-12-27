@@ -7,7 +7,7 @@ import { TrackView } from "@/components/track-view"
 export const metadata: Metadata = {
   title: "Let an agent buy data and API access - Protocol Bank",
   description:
-    "A buyer agent can accept a quote, create an order and pay a seller agent with USDC. Delivery proof, termsHash, reputation and a server-enforced mandate stay attached to the order.",
+    "A buyer agent accepts a quote, creates an order and pays a seller with USDC. Delivery proof, termsHash and reputation stay with the order under one mandate.",
   alternates: { canonical: "https://www.protocolbanks.com/use-cases/agent-buys-data-and-apis" },
   openGraph: {
     images: [OG_IMAGE],

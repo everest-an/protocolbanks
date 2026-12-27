@@ -5,7 +5,7 @@ import Link from "next/link"
 import type { Metadata } from "next"
 
 export const metadata: Metadata = {
-  title: "Risk Disclosure — Protocol Bank",
+  title: "Risk Disclosure: Automated Trading Risks — Protocol Bank",
   description:
     "The risks of agent commerce, non-custodial payments and AI trading on Hyperliquid. Read before funding an agent or a trading wallet.",
   alternates: { canonical: "https://www.protocolbanks.com/risk-disclosure" },

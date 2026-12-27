@@ -3,7 +3,7 @@ import Link from "next/link"
 import { Download, Palette, Type, Image as ImageIcon, Mail } from "lucide-react"
 
 export const metadata: Metadata = {
-  title: "Media Kit - Protocol Bank",
+  title: "Media Kit: Logos & Brand Assets — Protocol Bank",
   description:
     "Brand assets, boilerplate copy, and usage guidelines for Protocol Bank — the control plane for agent money.",
   alternates: { canonical: "https://www.protocolbanks.com/media-kit" },
