@@ -11,8 +11,6 @@ import { ThemeProvider } from "@/components/theme-provider"
 import { AppShell } from "@/components/app-shell"
 import { MobileWalletDialog } from "@/components/mobile-wallet-dialog"
 
-export const dynamic = "force-dynamic"
-
 // Aeonik font with multiple weights
 const aeonik = localFont({
   src: [

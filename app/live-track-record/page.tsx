@@ -9,6 +9,9 @@ export const metadata: Metadata = {
   alternates: { canonical: "https://www.protocolbanks.com/live-track-record" },
 }
 
+// Reads live accounts from the database on every request; keep it dynamic.
+export const dynamic = "force-dynamic"
+
 /**
  * /live-track-record — the public trust asset.
  *
