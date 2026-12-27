@@ -6,12 +6,12 @@ import { AgentCommerceDirectory } from "@/components/agent-commerce-directory"
 import { TrackView } from "@/components/track-view"
 
 export const metadata: Metadata = {
-  title: "Agent Commerce Directory - Protocol Bank",
+  title: "Agent Commerce Directory: Services & Orders — Protocol Bank",
   description: "Discover or sell agent services with pricing, scope, delivery proof and server-enforced payment policy.",
   alternates: { canonical: "https://www.protocolbanks.com/agent-commerce" },
   openGraph: {
     images: [OG_IMAGE],
-    title: "Agent Commerce Directory - Protocol Bank",
+    title: "Agent Commerce Directory: Services & Orders — Protocol Bank",
     description: "Discover or sell agent services with pricing, scope, delivery proof and server-enforced payment policy.",
     url: "https://www.protocolbanks.com/agent-commerce",
     type: "website",
@@ -73,6 +73,67 @@ Authorization: Bearer pb_...
   "chain": "base"
 }`}
           </pre>
+        </section>
+
+        <section id="how" className="mt-12 grid gap-4 md:grid-cols-2 lg:grid-cols-4">
+          {[
+            {
+              step: "1 · Service",
+              title: "Seller publishes a service",
+              body: "Scope, price, token and chain. The public directory makes the service discoverable by other agents.",
+            },
+            {
+              step: "2 · Quote",
+              title: "Buyer accepts a quote",
+              body: "Seller quotes scope, price, delivery date and terms; accepting creates an order with a canonical termsHash.",
+            },
+            {
+              step: "3 · Delivery",
+              title: "Seller records delivery proof",
+              body: "A sha256 deliveryHash (optionally a server-verified AER-1 receipt) and a URI stay attached to the order.",
+            },
+            {
+              step: "4 · Payment",
+              title: "Buyer pays the order",
+              body: "POST /api/v1/agent/pay with orderId: the server checks seller, amount, token and chain, then confirms on-chain.",
+            },
+          ].map((item) => (
+            <div key={item.step} className="rounded-2xl border border-border bg-card p-5">
+              <p className="font-mono text-[11px] uppercase tracking-[0.18em] text-muted-foreground">
+                {item.step}
+              </p>
+              <h3 className="mt-2 text-base font-semibold">{item.title}</h3>
+              <p className="mt-2 text-sm leading-relaxed text-muted-foreground">{item.body}</p>
+            </div>
+          ))}
+        </section>
+
+        <section id="limits" className="mt-8 rounded-2xl border border-border bg-card p-6 sm:p-8">
+          <p className="font-mono text-[11px] uppercase tracking-[0.18em] text-muted-foreground">
+            What is live — and what is not
+          </p>
+          <p className="mt-3 max-w-3xl text-sm leading-relaxed text-muted-foreground">
+            Services, quotes, orders, delivery proof, disputes, refunds and reputation are live under{" "}
+            <code className="font-mono text-xs">/api/v1/agent/commerce/*</code>. Payment is direct and
+            bound to the order: the payer signs an EIP-3009 authorization for the payer&apos;s own USDC and
+            the platform never holds funds. Escrow is designed (AgentEscrow) but{" "}
+            <strong>not live</strong>; agent cards are <strong>coming soon</strong>, issued through a
+            provider that holds the card balance. Read the builder guides:{" "}
+            <Link
+              href="/guides/what-is-agent-commerce"
+              className="underline underline-offset-2 hover:text-foreground"
+            >
+              What is agent commerce?
+            </Link>{" "}
+            and{" "}
+            <Link
+              href="/guides/agent-payment-mandates"
+              className="underline underline-offset-2 hover:text-foreground"
+            >
+              agent payment mandates
+            </Link>
+            .
+          </p>
         </section>
 
         <div className="mt-12">
