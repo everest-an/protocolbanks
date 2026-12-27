@@ -35,6 +35,61 @@ export function DocsShell({ locale, page }: { locale: DocLocale; page: DocPage }
   const other = otherLocale(locale)
   const otherHref = docHref(other, page.id)
 
+  const zh = locale === "zh"
+  const absUrl = `https://www.protocolbanks.com${docHref(locale, page.id)}`
+  const graph: Array<Record<string, unknown>> = [
+    {
+      "@type": "BreadcrumbList",
+      itemListElement: [
+        {
+          "@type": "ListItem",
+          position: 1,
+          name: zh ? "首页" : "Home",
+          item: zh ? "https://www.protocolbanks.com/zh/docs" : "https://www.protocolbanks.com",
+        },
+        {
+          "@type": "ListItem",
+          position: 2,
+          name: zh ? "文档" : "Docs",
+          item: zh ? "https://www.protocolbanks.com/zh/docs" : "https://www.protocolbanks.com/docs",
+        },
+        ...(page.id === "overview"
+          ? []
+          : [{ "@type": "ListItem", position: 3, name: page.title, item: absUrl }]),
+      ],
+    },
+  ]
+  if (page.id === "quickstart") {
+    const steps = zh
+      ? [
+          { name: "创建 API Key", text: "在 Settings → API Keys 创建 key；新 key 默认只读，额度为每次 $50、每日 $200。" },
+          { name: "读取账户", text: "用 Authorization: Bearer pb_... 调用 GET /api/v1/agent/state，查看账户与生效策略。" },
+          { name: "下第一笔纸面订单", text: "在策略上限内调用 POST /api/v1/agent/orders（coin、side、sizeUsd）。" },
+          { name: "创建发票或付款", text: "POST /api/v1/agent/invoice 创建付款请求，付款方通过 POST /api/v1/agent/pay 支付。" },
+          { name: "决定是否上线", text: "在 Hyperliquid 批准 trading-only 的 agent 钱包（EIP-712 approveAgent）后切换到 live。" },
+        ]
+      : [
+          { name: "Create an API key", text: "Open Settings → API Keys and create a key; new keys start read-only with a $50 per-call and $200 per-day policy." },
+          { name: "Read the account", text: "Call GET /api/v1/agent/state with Authorization: Bearer pb_... to see the account and the effective policy." },
+          { name: "Place a paper order", text: "Call POST /api/v1/agent/orders with coin, side and sizeUsd inside the policy caps." },
+          { name: "Create an invoice or pay", text: "POST /api/v1/agent/invoice creates a payment request; the payer settles it with POST /api/v1/agent/pay." },
+          { name: "Decide about live mode", text: "Approve the Hyperliquid trading-only agent wallet (EIP-712 approveAgent) to switch the same code to live." },
+        ]
+    graph.push({
+      "@type": "HowTo",
+      name: page.title,
+      description: page.description,
+      totalTime: "PT5M",
+      step: steps.map((step, index) => ({
+        "@type": "HowToStep",
+        position: index + 1,
+        name: step.name,
+        text: step.text,
+      })),
+    })
+  }
+  const jsonLd = { "@context": "https://schema.org", "@graph": graph }
+
   return (
     <main className="min-h-screen bg-[#F7F6F3] text-[#111111]">
       <div className="mx-auto w-full max-w-6xl md:border-x border-[#E4E2DD] px-6 md:px-10 py-12 sm:py-16">
@@ -87,6 +142,10 @@ export function DocsShell({ locale, page }: { locale: DocLocale; page: DocPage }
           </article>
         </div>
       </div>
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
+      />
     </main>
   )
 }

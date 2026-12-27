@@ -245,7 +245,7 @@ const EN: DocPage[] = [
   },
   {
     id: "api",
-    title: "API reference",
+    title: "API reference: endpoints, payloads, errors",
     description: "The five endpoints, their payloads, the error classes and the machine-readable contract.",
     blocks: [
       {
@@ -335,7 +335,7 @@ const EN: DocPage[] = [
   },
   {
     id: "security",
-    title: "Security model",
+    title: "Security model: keys, policy and risk",
     description: "What the platform can and cannot do, how keys and limits are enforced, and where the risk actually lives.",
     blocks: [
       { kind: "h2", text: "Non-custodial by construction" },
@@ -563,7 +563,7 @@ const ZH: DocPage[] = [
   },
   {
     id: "api",
-    title: "API 参考",
+    title: "API 参考：端点、错误与契约",
     description: "五个端点、请求与响应、错误分类，以及机器可读契约。",
     blocks: [
       {
@@ -653,7 +653,7 @@ const ZH: DocPage[] = [
   },
   {
     id: "security",
-    title: "安全模型",
+    title: "安全模型：密钥、策略与风险",
     description: "平台能做什么、不能做什么，Key 与上限如何执行，风险究竟在哪里。",
     blocks: [
       { kind: "h2", text: "结构上非托管" },
