@@ -14,14 +14,16 @@ import {
   Users,
 } from "lucide-react"
 import { TrackView } from "@/components/track-view"
+import { OG_IMAGE } from "@/lib/seo"
 
 export const metadata: Metadata = {
-  title: "Builders — The Agent Mandate Challenge",
+  title: "Builders Hub: The Agent Mandate Challenge — Protocol Bank",
   description:
-    "Ship an agent that buys a service, pays an x402 endpoint, or trades inside a server-enforced mandate. Start in the sandbox, complete quests, climb the Builder Ladder and join the Builder Path (KOC).",
+    "Ship an agent that buys a service, pays an x402 endpoint or trades inside a server-enforced mandate. Start in the sandbox and complete quests.",
   alternates: { canonical: "https://www.protocolbanks.com/builders" },
   openGraph: {
-    title: "Builders — The Agent Mandate Challenge",
+    images: [OG_IMAGE],
+    title: "Builders Hub: The Agent Mandate Challenge — Protocol Bank",
     description:
       "One credential. One server-enforced mandate. Build an agent that can buy, pay and trade — but cannot drain the account.",
     url: "https://www.protocolbanks.com/builders",
