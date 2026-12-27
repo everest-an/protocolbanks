@@ -123,10 +123,64 @@ const FAQ = [
   },
 ]
 
+const PRICING_JSON_LD = {
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "Product",
+      name: "Protocol Bank Agent API",
+      description:
+        "One credential and a server-enforced mandate across agent commerce, payments and trading.",
+      brand: { "@type": "Brand", name: "Protocol Bank" },
+      offers: [
+        {
+          "@type": "Offer",
+          name: "Sandbox",
+          price: "0",
+          priceCurrency: "USD",
+          description: "Free sandbox against a paper account with real market data.",
+        },
+        {
+          "@type": "Offer",
+          name: "Builder",
+          price: "199",
+          priceCurrency: "USD",
+          description: "3 API keys, live trading and commerce orders, $500 per call / $5,000 per day.",
+        },
+        {
+          "@type": "Offer",
+          name: "Growth",
+          price: "999",
+          priceCurrency: "USD",
+          description: "10 API keys, $2,500 per call / $50,000 per day, per-key coin allowlists.",
+        },
+        {
+          "@type": "Offer",
+          name: "Scale",
+          price: "4999",
+          priceCurrency: "USD",
+          description: "From $4,999 per month: unlimited keys, custom mandates and an SLA.",
+        },
+      ],
+    },
+    {
+      "@type": "BreadcrumbList",
+      itemListElement: [
+        { "@type": "ListItem", position: 1, name: "Home", item: "https://www.protocolbanks.com" },
+        { "@type": "ListItem", position: 2, name: "Pricing", item: "https://www.protocolbanks.com/pricing" },
+      ],
+    },
+  ],
+}
+
 export default function PricingPage() {
   return (
     <main className="min-h-screen bg-[#F7F6F3] text-[#111111]">
       <TrackView name="pricing_view" />
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(PRICING_JSON_LD) }}
+      />
       <div className="mx-auto w-full max-w-6xl md:border-x border-[#E4E2DD] px-6 md:px-10 py-16 sm:py-20">
         <p className="font-mono text-[11px] tracking-[0.08em] text-[#6F6B64]">[ pricing ]</p>
         <h1 className="mt-4 text-4xl sm:text-5xl font-bold tracking-tight leading-[1.05] uppercase max-w-3xl">
