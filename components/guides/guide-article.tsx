@@ -1,4 +1,5 @@
 import Link from "next/link"
+import { formatGuideDate, getGuide } from "@/lib/guides"
 
 export interface GuideSection {
   heading: string
@@ -11,28 +12,79 @@ export interface GuideFaq {
   a: string
 }
 
+const BASE_URL = "https://www.protocolbanks.com"
+
 export function GuideArticle({
+  slug,
   title,
   lead,
   sections,
   faq,
 }: {
+  slug: string
   title: string
   lead: string
   sections: GuideSection[]
   faq: GuideFaq[]
 }) {
+  const meta = getGuide(slug)
+  const updatedAt = meta?.updatedAt ?? "2026-12-11"
+  const pageUrl = `${BASE_URL}/guides/${slug}`
+  const jsonLd = {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "TechArticle",
+        headline: title,
+        description: meta?.description ?? lead,
+        datePublished: meta?.publishedAt ?? updatedAt,
+        dateModified: updatedAt,
+        inLanguage: "en",
+        mainEntityOfPage: { "@type": "WebPage", "@id": pageUrl },
+        author: { "@type": "Organization", name: "Protocol Bank", url: BASE_URL },
+        publisher: {
+          "@type": "Organization",
+          name: "Protocol Bank",
+          logo: { "@type": "ImageObject", url: `${BASE_URL}/logo.png` },
+        },
+      },
+      {
+        "@type": "BreadcrumbList",
+        itemListElement: [
+          { "@type": "ListItem", position: 1, name: "Home", item: BASE_URL },
+          { "@type": "ListItem", position: 2, name: "Guides", item: `${BASE_URL}/guides` },
+          { "@type": "ListItem", position: 3, name: title, item: pageUrl },
+        ],
+      },
+      {
+        "@type": "FAQPage",
+        mainEntity: faq.map((item) => ({
+          "@type": "Question",
+          name: item.q,
+          acceptedAnswer: { "@type": "Answer", text: item.a },
+        })),
+      },
+    ],
+  }
+
   return (
     <div className="min-h-screen bg-background text-foreground">
       <div className="mx-auto max-w-4xl px-4 py-12 sm:px-6 sm:py-16">
-        <Link href="/" className="text-sm text-muted-foreground hover:text-foreground">
-          ← Protocol Bank
-        </Link>
+        <div className="flex items-center justify-between gap-4">
+          <Link href="/" className="text-sm text-muted-foreground hover:text-foreground">
+            ← Protocol Bank
+          </Link>
+          <Link href="/guides" className="text-sm text-muted-foreground hover:text-foreground">
+            All guides →
+          </Link>
+        </div>
 
         <article className="mt-6">
           <p className="font-mono text-[11px] tracking-[0.08em] text-muted-foreground">[ guide ]</p>
           <h1 className="mt-4 max-w-3xl text-3xl font-bold tracking-tight sm:text-4xl">{title}</h1>
-          <p className="mt-3 font-mono text-xs text-muted-foreground">Last updated: November 2026 · 6 min read</p>
+          <p className="mt-3 font-mono text-xs text-muted-foreground">
+            <time dateTime={updatedAt}>Last updated: {formatGuideDate(updatedAt)}</time> · 6 min read
+          </p>
           <p className="mt-6 max-w-[68ch] text-lg leading-relaxed text-muted-foreground">{lead}</p>
 
           <div className="mt-10 space-y-10">
@@ -118,17 +170,7 @@ export function GuideArticle({
 
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{
-          __html: JSON.stringify({
-            "@context": "https://schema.org",
-            "@type": "FAQPage",
-            mainEntity: faq.map((item) => ({
-              "@type": "Question",
-              name: item.q,
-              acceptedAnswer: { "@type": "Answer", text: item.a },
-            })),
-          }),
-        }}
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
       />
     </div>
   )

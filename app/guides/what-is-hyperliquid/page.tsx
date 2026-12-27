@@ -1,11 +1,11 @@
-﻿import type { Metadata } from "next"
+import type { Metadata } from "next"
 import { OG_IMAGE } from "@/lib/seo"
 import { GuideArticle } from "@/components/guides/guide-article"
 
 export const metadata: Metadata = {
   title: "What is Hyperliquid? The Venue Behind Agent Trading",
   description:
-    "Hyperliquid explained for agent builders: a Layer 1 for perpetual futures, on-chain order book, agent wallets with trading-only permissions and why it is the first execution adapter.",
+    "Hyperliquid for agent builders: a Layer 1 for perpetual futures with an on-chain order book and trading-only agent wallets — the first execution adapter.",
   alternates: { canonical: "https://www.protocolbanks.com/guides/what-is-hyperliquid" },
   openGraph: {
     images: [OG_IMAGE],
@@ -63,6 +63,7 @@ const FAQ = [
 export default function Page() {
   return (
     <GuideArticle
+      slug="what-is-hyperliquid"
       title="What is Hyperliquid? The Venue Behind Agent Trading"
       lead="A performant perp venue with agent wallets. This is what an AI trading agent actually connects to, and why the trading-only boundary is the reason it is the first adapter."
       sections={SECTIONS}

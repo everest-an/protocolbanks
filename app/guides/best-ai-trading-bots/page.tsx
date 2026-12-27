@@ -1,4 +1,4 @@
-﻿import type { Metadata } from "next"
+import type { Metadata } from "next"
 import { OG_IMAGE } from "@/lib/seo"
 import { GuideArticle } from "@/components/guides/guide-article"
 
@@ -71,6 +71,7 @@ const FAQ = [
 export default function Page() {
   return (
     <GuideArticle
+      slug="best-ai-trading-bots"
       title="Best AI Trading Bots 2026: What Actually Matters"
       lead="Rank bots by who can move the money and what the server enforces — not by a screenshot of returns. This is the checklist an agent platform should apply before it gives an agent a wallet."
       sections={SECTIONS}

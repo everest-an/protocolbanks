@@ -1,4 +1,4 @@
-﻿import type { Metadata } from "next"
+import type { Metadata } from "next"
 import { OG_IMAGE } from "@/lib/seo"
 import { GuideArticle } from "@/components/guides/guide-article"
 
@@ -69,6 +69,7 @@ const FAQ = [
 export default function Page() {
   return (
     <GuideArticle
+      slug="crypto-paper-trading"
       title="Crypto Paper Trading: A Sandbox for Agent Builders"
       lead="Use the sandbox to test the policy, the refusals and the integration — not to predict returns. The same Agent API moves to live when the owner approves the trading-only wallet."
       sections={SECTIONS}

@@ -1,4 +1,4 @@
-﻿import type { Metadata } from "next"
+import type { Metadata } from "next"
 import { OG_IMAGE } from "@/lib/seo"
 import { GuideArticle } from "@/components/guides/guide-article"
 
@@ -68,6 +68,7 @@ const FAQ = [
 export default function Page() {
   return (
     <GuideArticle
+      slug="ai-trading-strategies"
       title="AI Trading Strategies: What an Agent Can Execute"
       lead="A strategy is a hypothesis the builder supplies. The control layer decides whether the agent may act on it. This guide separates the two so a bad signal cannot become an unbounded loss."
       sections={SECTIONS}

@@ -5,7 +5,7 @@ import { GuideArticle } from "@/components/guides/guide-article"
 export const metadata: Metadata = {
   title: "Trading-Only Permissions: Safety Bedrock for Agent Wallets",
   description:
-    "approveAgent separates trading rights from withdrawal rights. Why that wallet boundary matters for AI agents, and how builders use it with a server-enforced policy.",
+    "approveAgent separates trading rights from withdrawal rights. Why that boundary matters for AI agents, and how builders pair it with a server-enforced policy.",
   alternates: { canonical: "https://www.protocolbanks.com/guides/trading-only-permissions" },
   openGraph: {
     images: [OG_IMAGE],
@@ -69,6 +69,7 @@ const FAQ = [
 export default function Page() {
   return (
     <GuideArticle
+      slug="trading-only-permissions"
       title="Trading-Only Permissions: The Safety Bedrock"
       lead="Separate trading from withdrawal at the wallet, then separate allowed operations from everything else at the policy. That is the architecture an AI agent's budget should sit behind."
       sections={SECTIONS}

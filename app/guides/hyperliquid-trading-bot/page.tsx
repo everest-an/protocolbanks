@@ -1,4 +1,4 @@
-﻿import type { Metadata } from "next"
+import type { Metadata } from "next"
 import { OG_IMAGE } from "@/lib/seo"
 import { GuideArticle } from "@/components/guides/guide-article"
 
@@ -68,6 +68,7 @@ const FAQ = [
 export default function Page() {
   return (
     <GuideArticle
+      slug="hyperliquid-trading-bot"
       title="Hyperliquid Trading Bot: Non-Custodial Agent Execution"
       lead="A Hyperliquid bot needs two things: a wallet that can trade and a boundary that stops it from doing anything else. approveAgent provides the first; the Agent API policy provides the second."
       sections={SECTIONS}

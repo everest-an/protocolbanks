@@ -76,6 +76,7 @@ const FAQ = [
 export default function Page() {
   return (
     <GuideArticle
+      slug="is-ai-trading-safe"
       title="Is AI Trading Safe? Trading-Only Permissions, Explained"
       lead="The honest answer is a threat model, not a slogan. A trading-only wallet and a server-enforced policy bound the worst case; they do not make market loss impossible."
       sections={SECTIONS}

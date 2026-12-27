@@ -3,7 +3,7 @@ import { OG_IMAGE } from "@/lib/seo"
 import { GuideArticle } from "@/components/guides/guide-article"
 
 export const metadata: Metadata = {
-  title: "AI Crypto Trading: A Builder's Guide to Agent Controls (2026)",
+  title: "AI Crypto Trading: A Builder's Guide to Agent Controls",
   description:
     "How AI agent trading works for builders: scoped keys, server-enforced caps, trading-only wallets and audit. Build with the Agent API; the cockpit is a demo.",
   alternates: { canonical: "https://www.protocolbanks.com/guides/ai-crypto-trading" },
@@ -68,6 +68,7 @@ const FAQ = [
 export default function Page() {
   return (
     <GuideArticle
+      slug="ai-crypto-trading"
       title="AI Crypto Trading: What Builders Need to Know"
       lead="The model decides. The execution layer decides what the model is allowed to do. Here is the builder's stack for giving an AI agent a trading account without giving it the ability to drain it."
       sections={SECTIONS}
