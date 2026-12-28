@@ -26,6 +26,9 @@ import {
 
 export const STRATEGY_DAILY_PATH = "/strategy/daily"
 
+/** Required hashtags on every Strategy Lab Daily post (1–2 relevant tags). */
+export const STRATEGY_DAILY_HASHTAGS = "#StrategyLab #AIAgents"
+
 export const STRATEGY_DAILY_DISCLAIMER =
   "Public Hyperliquid address data and simulated paper results, for research and transparency only. Styles are inferred from public fills, not intent. This is not copy trading and not investment advice. Past performance does not guarantee future results; trading can lose the entire budget."
 
@@ -390,17 +393,20 @@ function buildSocialText(input: {
     `Whale watch: ${whaleShort}.`,
     `Paper league: ${paperShort}.`,
     "",
-    "Public data · paper only · not advice.",
+    `Public data · paper only · not advice. ${STRATEGY_DAILY_HASHTAGS}`,
   ].join("\n")
   if (postText.length > 280) {
-    postText = `${line1}\nWhales: ${compactUsd(whales.totalEquity)} tracked, ${whales.withdrawn} at $0. Paper: ${strategy.rankedSeats}/${strategy.totalSeats} seats rankable. Not advice.`
+    postText = `${line1}\nWhales: ${compactUsd(whales.totalEquity)} tracked, ${whales.withdrawn} at $0. Paper: ${strategy.rankedSeats}/${strategy.totalSeats} seats rankable. Not advice. ${STRATEGY_DAILY_HASHTAGS}`
   }
-  if (postText.length > 280) postText = postText.slice(0, 280)
+  if (postText.length > 280) {
+    const suffix = ` ${STRATEGY_DAILY_HASHTAGS}`
+    postText = `${postText.slice(0, Math.max(0, 280 - suffix.length)).trimEnd()}${suffix}`
+  }
   const replyPath = window === "30d" ? STRATEGY_DAILY_PATH : `${STRATEGY_DAILY_PATH}?window=${window}`
   return {
     postText,
     replyText: `Full brief with charts and methodology: https://www.protocolbanks.com${replyPath}`,
-    altText: `ProtocolBANKS Strategy Lab Daily for ${date}: whale watch and paper league charts. Public Hyperliquid data and simulated paper results; not investment advice.`,
+    altText: `ProtocolBANKS Strategy Lab Daily for ${date}: daily whale watch and paper league chart. Public Hyperliquid data and simulated paper results; not investment advice.`,
   }
 }
 

@@ -20,8 +20,8 @@ generator under `docs/growth/strategy-daily/`.
 | `lib/__tests__/strategy-insights.test.ts` | Aggregates, privacy, insight and social-copy tests |
 | `app/api/strategies/insights/daily/route.ts` | Public read-only JSON brief |
 | `app/strategy/daily/page.tsx` | Public daily read (whale bars, paper league table, observations, methodology) |
-| `docs/growth/strategy-daily/generate.mjs` | Fetches the brief, writes `out/daily-<date>.json`, renders two branded 1200×675 PNGs |
-| `docs/growth/strategy-daily/charts.mjs` | HTML templates for the whale board and paper league cards |
+| `docs/growth/strategy-daily/generate.mjs` | Fetches the brief, writes `out/daily-<date>.json`, renders ONE branded 1200×1500 (4:5) UI card |
+| `docs/growth/strategy-daily/charts.mjs` | Single-card HTML template mirroring the `/strategy/daily` page UI (two stacked sections, no overlap) |
 
 `middleware.ts` skips the `/strategy/[slug]` definition probe for the static
 `daily` slug, so `/strategy/daily` is served by its own page while missing/
@@ -54,7 +54,8 @@ Deterministic (no LLM, no invented numbers). Examples of rules:
   vs net ROI caveat, ranked ROI dispersion, total fees vs net PnL and sample
   confidence range.
 - **Social copy**: `social.postText` is deterministic and guaranteed ≤280
-  characters with no URL or hashtag; `social.replyText` carries the link to
+  characters with no URL and **at least one relevant hashtag** (currently
+  `#StrategyLab #AIAgents`); `social.replyText` carries the link to
   `/strategy/daily` for a self-reply after posting.
 
 ## Daily generator (images + X post copy)
@@ -68,12 +69,13 @@ node docs\growth\strategy-daily\generate.mjs
 Outputs (under `docs/growth/strategy-daily/out/`, gitignored):
 
 - `daily-<YYYY-MM-DD>.json` — the exact brief returned by the API (includes
-  `social.postText`, `social.replyText`, `social.altText`).
-- `whale-board-<YYYY-MM-DD>.png` — 1200×675 @2x whale equity/time-series
-  board with ProtocolBANKS wordmark, observations panel and
-  `protocolbanks.com/strategy/daily`.
-- `strategy-board-<YYYY-MM-DD>.png` — 1200×675 @2x paper league board with
-  ranked rows, ROI bars, observations and the same branding/footer.
+  `social.postText` with hashtags, `social.replyText`, `social.altText`).
+- `strategy-daily-<YYYY-MM-DD>.png` — ONE 1200×1500 (4:5) @2x card using the
+  `/strategy/daily` page UI: header + stacked Whale Watch (equity bars, 3
+  observations) and Paper League (ranked table, 3 observations) sections with
+  clear spacing, no overlapping elements, ProtocolBANKS logo/wordmark and
+  `protocolbanks.com/strategy/daily` footer. One image per post so X displays
+  the whole card without multi-image cropping/overlays.
 
 `generate.mjs` renders local HTML with Playwright + system Chrome
 (`--no-proxy-server`), embeds the ProtocolBANKS logo mark/wordmark as base64,
@@ -85,8 +87,8 @@ break rendering.
 The automation `PB Strategy Lab Daily (18:40 HK)` runs daily at **18:40
 Asia/Hong_Kong** (after the 13:15 HKT whale snapshot cron and after the
 morning text post): it runs `generate.mjs`, checks
-`out/posted-state.json` for today's date, posts `social.postText` with the two
-PNG cards via the in-app browser as ProtocolBANKS @0xPrococolBank (no X API),
-adds a self-reply with `social.replyText`, and appends the result to
-`out/posted-state.json`. If login/2FA/challenge appears it stops and notifies
-the owner.
+`out/posted-state.json` for today's date, posts `social.postText` (hashtags
+required) with the SINGLE `strategy-daily-<date>.png` image via the in-app
+browser as ProtocolBANKS @0xPrococolBank (no X API), adds a self-reply with
+`social.replyText`, and appends the result to `out/posted-state.json`. If
+login/2FA/challenge appears it stops and notifies the owner.

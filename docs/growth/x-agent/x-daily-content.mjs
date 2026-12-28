@@ -125,7 +125,7 @@ VOICE
 - Use concrete nouns: x402, EIP-3009, MCP, USDC, Hyperliquid, Claude, Cursor, LangChain, Vercel AI SDK, USDC.
 - 2-4 short lines of reader value, 1 proof line or concrete number, 1 CTA/question.
 - Write for "would someone DM this to a friend?" and "would someone follow for more?"
-- ≤280 characters. No URL in the main post (link goes in reply/bio). 0-2 hashtags, ideally 0-1. Max 1 emoji.
+- ≤280 characters. No URL in the main post (link goes in reply/bio). Every post MUST include 1-2 relevant hashtags at the end (e.g. #AIAgents, #x402, #MCP, #Hyperliquid, #AgentPayments). Max 1 emoji.
 - No blacklisted AI phrasing: "It's not X, it's Y", "No X, no Y", "The result?", "In today's world", "game-changer", "unlock", "revolutionary", "supercharge", "let's dive in".
 - Never invent users, volume, revenue or customers. Never say no-limit, whitelist, guaranteed returns, token, airdrop or passive income. Never say cards or escrow are live. Trading can lose the entire budget.
 
@@ -140,7 +140,7 @@ Facts you may use (only real facts, do not add claims): ${pillar.facts}
 Recent posts (do not repeat angles or wording):
 ${recent || "(none yet)"}
 
-Write 3 candidates. Keep each under 270 characters so it has margin. No links.`;
+Write 3 candidates. Keep each under 270 characters so it has margin. No links. Every candidate MUST include at least one hashtag (1-2 relevant # tags).`;
 
 const res = await fetch(`${BASE}/chat/completions`, {
   method: "POST",
@@ -175,7 +175,31 @@ try {
   process.exit(1)
 }
 
-const candidates = (parsed.posts || []).filter((p) => p.text && p.text.length <= 280)
+const HASHTAG_BY_PILLAR = {
+  mandate: "#AIAgents",
+  commerce: "#AgentCommerce",
+  x402: "#x402",
+  trading: "#Hyperliquid",
+  mcp: "#MCP",
+  refusal: "#AIAgents",
+  category: "#AIAgents",
+  builder: "#Builders",
+}
+
+// Every post must carry at least one hashtag; never trust the model alone.
+function ensureHashtag(text, pillarId) {
+  if (/#[A-Za-z0-9_]+/.test(text)) return text
+  const tag = HASHTAG_BY_PILLAR[pillarId] || "#AIAgents"
+  const candidate = `${text.trimEnd()} ${tag}`
+  if (candidate.length <= 280) return candidate
+  const suffix = ` ${tag}`
+  return `${text.trimEnd().slice(0, Math.max(0, 280 - suffix.length)).trimEnd()}${suffix}`
+}
+
+const candidates = (parsed.posts || [])
+  .filter((p) => p.text)
+  .map((p) => ({ ...p, text: ensureHashtag(p.text, pillar.id) }))
+  .filter((p) => p.text.length <= 280)
 if (!candidates.length) {
   console.error("No valid candidates:\n", raw.slice(0, 1200))
   process.exit(1)

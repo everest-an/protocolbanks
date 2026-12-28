@@ -3,9 +3,11 @@
  * Strategy Lab Daily generator.
  *
  * Fetches the public daily brief from the deployed API (or reads --from-file),
- * writes out/daily-<date>.json, then renders two branded 1200x675 @2x PNGs:
- *   out/whale-board-<date>.png
- *   out/strategy-board-<date>.png
+ * writes out/daily-<date>.json, then renders ONE branded 1200x1500 (4:5, @2x)
+ * UI card:
+ *   out/strategy-daily-<date>.png
+ *
+ * One image per post so X shows the full card without multi-image cropping.
  *
  * Usage:
  *   node docs/growth/strategy-daily/generate.mjs
@@ -15,7 +17,7 @@
 import fs from "node:fs"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
-import { whaleBoardHtml, strategyBoardHtml } from "./charts.mjs"
+import { dailyBoardHtml } from "./charts.mjs"
 
 const DIR = path.dirname(fileURLToPath(import.meta.url))
 const ROOT = path.resolve(DIR, "../../..")
@@ -88,20 +90,14 @@ if (SHOULD_RENDER) {
     browser = await chromium.launch({ headless: true, args: ["--no-proxy-server"] })
   }
   try {
-    const cards = [
-      ["whale-board", whaleBoardHtml(brief, assets)],
-      ["strategy-board", strategyBoardHtml(brief, assets)],
-    ]
-    for (const [name, html] of cards) {
-      const page = await browser.newPage({ viewport: { width: 1200, height: 675 }, deviceScaleFactor: 2 })
-      await page.setContent(html, { waitUntil: "load" })
-      await page.waitForTimeout(250)
-      const outPath = path.join(OUT_DIR, `${name}-${date}.png`)
-      await page.screenshot({ path: outPath, clip: { x: 0, y: 0, width: 1200, height: 675 } })
-      await page.close()
-      imagePaths.push(outPath)
-      console.log(`wrote ${outPath}`)
-    }
+    const page = await browser.newPage({ viewport: { width: 1200, height: 1500 }, deviceScaleFactor: 2 })
+    await page.setContent(dailyBoardHtml(brief, assets), { waitUntil: "load" })
+    await page.waitForTimeout(250)
+    const outPath = path.join(OUT_DIR, `strategy-daily-${date}.png`)
+    await page.screenshot({ path: outPath, clip: { x: 0, y: 0, width: 1200, height: 1500 } })
+    await page.close()
+    imagePaths.push(outPath)
+    console.log(`wrote ${outPath}`)
   } finally {
     await browser.close()
   }
@@ -112,4 +108,4 @@ console.log(brief.social.postText)
 console.log(`chars=${brief.social.postText.length}`)
 console.log("\n--- SELF REPLY ---")
 console.log(brief.social.replyText)
-if (imagePaths.length) console.log("\n--- IMAGES ---\n" + imagePaths.join("\n"))
+if (imagePaths.length) console.log("\n--- IMAGE (single) ---\n" + imagePaths.join("\n"))

@@ -1,4 +1,5 @@
 import {
+  STRATEGY_DAILY_HASHTAGS,
   buildStrategyLabDaily,
   compactUsd,
   hongKongDateString,
@@ -237,7 +238,7 @@ describe("strategy lab daily insights", () => {
     expect(daily.viewpoint).toContain(daily.strategy.insights[0])
   })
 
-  it("builds a <=280 char post without links/hashtags and a reply with the brief link", () => {
+  it("builds a <=280 char post with a required hashtag and a reply with the brief link", () => {
     const daily = buildStrategyLabDaily({
       generatedAt: NOW,
       window: "30d",
@@ -249,13 +250,15 @@ describe("strategy lab daily insights", () => {
     expect(daily.social.postText).toMatch(/Whale watch:/)
     expect(daily.social.postText).toMatch(/Paper league:/)
     expect(daily.social.postText).not.toMatch(/https?:\/\//i)
-    expect(daily.social.postText).not.toMatch(/#[A-Za-z0-9_]+/)
+    // Every post must carry at least one relevant hashtag.
+    expect(daily.social.postText).toMatch(/#[A-Za-z0-9_]+/)
+    expect(daily.social.postText).toContain(STRATEGY_DAILY_HASHTAGS)
     expect(daily.social.replyText).toContain("https://www.protocolbanks.com/strategy/daily")
     expect(daily.disclaimer).toMatch(/not investment advice/i)
     expect(daily.disclaimer).toMatch(/not copy trading/i)
   })
 
-  it("keeps the post under 280 chars even with long strategy names", () => {
+  it("keeps the post under 280 chars with a hashtag even with long strategy names", () => {
     const longName = "a-very-long-strategy-name-that-goes-on-and-on-forever-and-ever-1234567890"
     const daily = buildStrategyLabDaily({
       generatedAt: NOW,
@@ -266,6 +269,7 @@ describe("strategy lab daily insights", () => {
       whaleSnapshots: whales,
     })
     expect(daily.social.postText.length).toBeLessThanOrEqual(280)
+    expect(daily.social.postText).toMatch(/#[A-Za-z0-9_]+/)
     expect(daily.social.replyText).toContain("/strategy/daily?window=7d")
   })
 
@@ -284,6 +288,7 @@ describe("strategy lab daily insights", () => {
     expect(daily.whales.headline).toMatch(/No tracked whale snapshots yet/)
     expect(daily.headline).not.toMatch(/NaN|Infinity/)
     expect(daily.social.postText.length).toBeLessThanOrEqual(280)
+    expect(daily.social.postText).toMatch(/#[A-Za-z0-9_]+/)
     expect(() => JSON.stringify(daily)).not.toThrow()
     expect(JSON.stringify(daily)).not.toContain("NaN")
   })

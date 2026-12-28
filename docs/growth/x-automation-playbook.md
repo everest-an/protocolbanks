@@ -56,7 +56,7 @@
 1. 前 8 个词给出具体主张；前 10 个词点名话题。
 2. 具体名词：x402、EIP-3009、MCP、USDC、Hyperliquid、Claude、Cursor、LangChain、Vercel AI SDK。
 3. 2–4 行读者价值 + 1 行证据/数字 + 1 行 CTA 或问题。
-4. ≤280 字；主帖不放 URL；0–2 个 hashtag，最好 0–1；≤1 个 emoji。
+4. ≤280 字；主帖不放 URL；**每条原创推必须有 1–2 个相关 hashtag（用户要求，勿遗漏）**；≤1 个 emoji。
 5. 黑名单：`It's not X, it's Y`、`No X, no Y`、`The result?`、`game-changer`、`unlock`、`revolutionary`、`supercharge`、`let's dive in`。
 6. 不编造用户/收入/交易量；不说 cards/escrow 已上线；不说 no-limit/加白/空投/收益。
 
@@ -177,7 +177,7 @@ node x-daily-content.mjs --dry-run --date 2026-12-22
 - 不走 X API；
 - 用 in-app browser 的已登录会话（`@0xPrococolBank`，ProtocolBANKS）；
 - 新开标签 → `https://x.com/compose/post`，确认 composer 显示 `ProtocolBANKS`；
-- 填文案 → 点 Post → 等待 `Your post was sent`；
+- 填文案 → 确认文案至少含 1 个 `#` hashtag（没有就在末尾补相关 tag）→ 点 Post → 等待 `Your post was sent`；
 - 若出现登录/2FA/异常验证：停止并通知用户，不重试循环。
 
 ### 6.3 状态与文件
