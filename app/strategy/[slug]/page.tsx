@@ -236,8 +236,14 @@ export default async function StrategyProfilePage({
             </p>
             {!entry ? (
               <p className="mt-2 text-xs leading-relaxed text-[#6F6B64]">
-                Performance reports appear once this strategy has an active tracked deployment with
-                closed trades.
+                Performance reports appear once the owner starts a tracked paper deployment for
+                this strategy.
+              </p>
+            ) : null}
+            {entry?.proposalSource === "definition" ? (
+              <p className="mt-2 text-xs leading-relaxed text-[#6F6B64]">
+                Owner paper deployment — simulated fills, not ranked on the platform competition
+                leaderboard.
               </p>
             ) : null}
           </div>
@@ -303,8 +309,9 @@ export default async function StrategyProfilePage({
                 </span>
               )}
               <span>
-                {entry.provider} / {entry.model} · budget ${entry.budgetUsd.toLocaleString("en-US")} ·{" "}
-                {entry.openTrades} open
+                {entry.proposalSource === "definition"
+                  ? `${entry.candidateName ?? "Owner definition"} · budget $${entry.budgetUsd.toLocaleString("en-US")} · ${entry.openTrades} open`
+                  : `${entry.provider} / ${entry.model} · budget $${entry.budgetUsd.toLocaleString("en-US")} · ${entry.openTrades} open`}
               </span>
             </div>
 

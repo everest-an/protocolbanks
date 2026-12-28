@@ -149,7 +149,7 @@ export function rankLeaderboardEntries(
   return [...ranked, ...unranked]
 }
 
-function readEquity(stateJson: unknown): EquityPointInput[] {
+export function readEquity(stateJson: unknown): EquityPointInput[] {
   if (!stateJson || typeof stateJson !== "object" || Array.isArray(stateJson)) return []
   const raw = (stateJson as Record<string, unknown>).equity
   if (!Array.isArray(raw)) return []

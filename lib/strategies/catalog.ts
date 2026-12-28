@@ -68,7 +68,11 @@ export async function getStrategyCatalog(options?: {
     : undefined
   const q = options?.q?.trim().slice(0, 120)
 
+  // Definition-backed candidates are deployment provenance, not discovery
+  // entries; keep them out of the shared catalog so private definitions never
+  // leak into another user's Strategy Lab.
   const where = {
+    source_type: { not: "definition" },
     ...(status ? { status } : {}),
     ...(q
       ? {
@@ -106,6 +110,7 @@ export async function getStrategyCatalog(options?: {
     }),
     prisma.strategyCandidate.groupBy({
       by: ["status"],
+      where: { source_type: { not: "definition" } },
       _count: { _all: true },
     }),
   ])

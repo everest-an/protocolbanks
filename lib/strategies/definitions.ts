@@ -6,6 +6,7 @@ import {
   canEditDefinition,
   canForkDefinition,
   canViewDefinition,
+  definitionContentChanged,
   isDefinitionOwner,
   isStrategyVisibility,
   slugifyStrategyName,
@@ -16,9 +17,9 @@ import {
 import { normalizeStrategyParams } from "./params"
 
 /**
- * StrategyDefinition persistence: ownership, visibility, fork creation and the
- * competition-seat backfill/sync. Forking copies metadata + params into the
- * caller's workspace and never creates a deployment or touches the ledger.
+ * StrategyDefinition persistence: ownership, visibility, versioned content
+ * revisions, fork creation and competition-seat backfill/sync. Forking and
+ * editing definitions never create deployments or touch the ledger.
  */
 
 export type StrategyDefinitionErrorCode =
@@ -61,6 +62,7 @@ export interface StrategyDefinitionView {
   visibility: StrategyVisibility
   status: string
   version: number
+  revisionCount: number
   ownerLabel: string
   isOwner: boolean
   forkedFrom: { id: string; slug: string; name: string } | null
@@ -69,6 +71,17 @@ export interface StrategyDefinitionView {
   publishedAt: string | null
   createdAt: string
   updatedAt: string
+}
+
+export interface StrategyDefinitionRevisionView {
+  version: number
+  name: string
+  summary: string | null
+  thesis: string | null
+  family: string
+  params: Record<string, unknown>
+  tags: string[]
+  createdAt: string
 }
 
 export interface DefinitionRowLike {
@@ -91,7 +104,7 @@ export interface DefinitionRowLike {
   created_at: Date
   updated_at: Date
   forkedFrom?: { id: string; slug: string; name: string } | null
-  _count?: { forks: number }
+  _count?: { forks: number; revisions?: number }
 }
 
 function asParamsObject(value: unknown): Record<string, unknown> {
@@ -125,6 +138,7 @@ export function toStrategyDefinitionView(
     visibility,
     status: row.status,
     version: row.version,
+    revisionCount: row._count?.revisions ?? 1,
     ownerLabel: strategyOwnerLabel(row.owner_address),
     isOwner,
     forkedFrom: row.forkedFrom
@@ -140,7 +154,7 @@ export function toStrategyDefinitionView(
 
 const VIEW_INCLUDE = {
   forkedFrom: { select: { id: true, slug: true, name: true } },
-  _count: { select: { forks: true } },
+  _count: { select: { forks: true, revisions: true } },
 } as const
 
 function cleanName(value: unknown): string {
@@ -201,6 +215,9 @@ export async function createStrategyDefinition(
 ): Promise<StrategyDefinitionView> {
   const owner = ownerAddress.toLowerCase()
   const name = cleanName(input.name)
+  const summary = cleanOptionalText(input.summary, 300)
+  const thesis = cleanOptionalText(input.thesis, 1200)
+  const tags = cleanTags(input.tags)
   const params = normalizeStrategyParams(input.family, input.params)
   if (!params) {
     throw new StrategyDefinitionError("invalid", "Unsupported strategy family or invalid params")
@@ -217,16 +234,28 @@ export async function createStrategyDefinition(
         slug,
         owner_address: owner,
         name,
-        summary: cleanOptionalText(input.summary, 300),
-        thesis: cleanOptionalText(input.thesis, 1200),
+        summary,
+        thesis,
         family: input.family,
         params: params as unknown as Prisma.InputJsonValue,
-        tags: cleanTags(input.tags),
+        tags,
         source: "manual",
         visibility,
         status: "active",
         version: 1,
         published_at: visibility === "public" ? now : null,
+        revisions: {
+          create: {
+            version: 1,
+            name,
+            summary,
+            thesis,
+            family: input.family,
+            params: params as unknown as Prisma.InputJsonValue,
+            tags,
+            changed_by: owner,
+          },
+        },
       },
       include: VIEW_INCLUDE,
     })
@@ -271,32 +300,107 @@ export interface UpdateStrategyDefinitionInput {
   summary?: string | null
   thesis?: string | null
   tags?: string[]
+  family?: string
+  params?: Record<string, unknown>
   visibility?: string
 }
 
+/**
+ * Owner edit. Changing content (name, summary, thesis, tags, family or params)
+ * bumps `version` and appends a StrategyDefinitionRevision; visibility-only
+ * edits leave the version untouched. Existing deployments keep their snapshot.
+ */
 export async function updateStrategyDefinition(
   id: string,
   ownerAddress: string,
   patch: UpdateStrategyDefinitionInput,
 ): Promise<StrategyDefinitionView> {
   const owner = ownerAddress.toLowerCase()
-  const row = await prisma.strategyDefinition.findUnique({ where: { id } })
+  const row = await prisma.strategyDefinition.findUnique({ where: { id }, include: VIEW_INCLUDE })
   if (!row) throw new StrategyDefinitionError("not_found", "Strategy definition not found")
   if (!canEditDefinition(row, owner)) {
     throw new StrategyDefinitionError("forbidden", "Only the owner can update this strategy")
   }
 
-  const data: Prisma.StrategyDefinitionUpdateInput = {}
-  if (patch.name !== undefined) data.name = cleanName(patch.name)
-  if (patch.summary !== undefined) data.summary = cleanOptionalText(patch.summary, 300)
-  if (patch.thesis !== undefined) data.thesis = cleanOptionalText(patch.thesis, 1200)
-  if (patch.tags !== undefined) data.tags = cleanTags(patch.tags)
+  const nextName = patch.name !== undefined ? cleanName(patch.name) : row.name
+  const nextSummary =
+    patch.summary !== undefined ? cleanOptionalText(patch.summary, 300) : row.summary
+  const nextThesis =
+    patch.thesis !== undefined ? cleanOptionalText(patch.thesis, 1200) : row.thesis
+  const nextTags = patch.tags !== undefined ? cleanTags(patch.tags) : row.tags
+  let nextFamily = row.family
+  let nextParams = asParamsObject(row.params)
+  if (patch.family !== undefined || patch.params !== undefined) {
+    const familyCandidate = patch.family !== undefined ? patch.family : row.family
+    const normalized = normalizeStrategyParams(
+      familyCandidate,
+      patch.params !== undefined ? patch.params : row.params,
+    )
+    if (!normalized) {
+      throw new StrategyDefinitionError("invalid", "Unsupported strategy family or invalid params")
+    }
+    nextFamily = familyCandidate
+    nextParams = normalized as unknown as Record<string, unknown>
+  }
+
+  let nextVisibility = row.visibility
   if (patch.visibility !== undefined) {
     if (!isStrategyVisibility(patch.visibility)) {
       throw new StrategyDefinitionError("invalid", "visibility must be private, unlisted or public")
     }
-    data.visibility = patch.visibility
-    if (patch.visibility === "public" && !row.published_at) data.published_at = new Date()
+    nextVisibility = patch.visibility
+  }
+
+  const contentChanged = definitionContentChanged(
+    {
+      name: row.name,
+      summary: row.summary,
+      thesis: row.thesis,
+      family: row.family,
+      params: row.params,
+      tags: row.tags ?? [],
+    },
+    {
+      name: nextName,
+      summary: nextSummary,
+      thesis: nextThesis,
+      family: nextFamily,
+      params: nextParams,
+      tags: nextTags,
+    },
+  )
+  const visibilityChanged = nextVisibility !== row.visibility
+
+  if (!contentChanged && !visibilityChanged) {
+    return toStrategyDefinitionView(row, owner)
+  }
+
+  const data: Prisma.StrategyDefinitionUpdateInput = {}
+  if (visibilityChanged) {
+    data.visibility = nextVisibility
+    if (nextVisibility === "public" && !row.published_at) data.published_at = new Date()
+  }
+  if (contentChanged) {
+    const nextVersion = row.version + 1
+    data.name = nextName
+    data.summary = nextSummary
+    data.thesis = nextThesis
+    data.tags = nextTags
+    data.family = nextFamily
+    data.params = nextParams as unknown as Prisma.InputJsonValue
+    data.version = nextVersion
+    data.revisions = {
+      create: {
+        version: nextVersion,
+        name: nextName,
+        summary: nextSummary,
+        thesis: nextThesis,
+        family: nextFamily,
+        params: nextParams as unknown as Prisma.InputJsonValue,
+        tags: nextTags,
+        changed_by: owner,
+      },
+    }
   }
 
   const updated = await prisma.strategyDefinition.update({
@@ -307,10 +411,39 @@ export async function updateStrategyDefinition(
   return toStrategyDefinitionView(updated, owner)
 }
 
+/** Owner-only revision history, newest first. `changed_by` stays internal. */
+export async function listStrategyDefinitionRevisions(
+  idOrSlug: string,
+  ownerAddress: string,
+): Promise<StrategyDefinitionRevisionView[]> {
+  const definition = await prisma.strategyDefinition.findFirst({
+    where: { OR: [{ id: idOrSlug }, { slug: idOrSlug }] },
+    select: { id: true, owner_address: true },
+  })
+  if (!definition) throw new StrategyDefinitionError("not_found", "Strategy definition not found")
+  if (!isDefinitionOwner(definition, ownerAddress)) {
+    throw new StrategyDefinitionError("forbidden", "Only the owner can view revision history")
+  }
+  const rows = await prisma.strategyDefinitionRevision.findMany({
+    where: { definition_id: definition.id },
+    orderBy: { version: "desc" },
+  })
+  return rows.map((revision) => ({
+    version: revision.version,
+    name: revision.name,
+    summary: revision.summary,
+    thesis: revision.thesis,
+    family: revision.family,
+    params: asParamsObject(revision.params),
+    tags: revision.tags,
+    createdAt: revision.created_at.toISOString(),
+  }))
+}
+
 /**
  * Fork a public, active definition into the caller's workspace. The copy is
  * private, at version 1 and has no deployment — the caller decides later
- * whether to publish or deploy it.
+ * whether to publish, edit or paper-deploy it.
  */
 export async function forkStrategyDefinition(
   sourceIdOrSlug: string,
@@ -346,6 +479,7 @@ export async function forkStrategyDefinition(
     viewerAddress,
   )
   const normalized = normalizeStrategyParams(draft.family, draft.params)
+  const params = (normalized ?? draft.params) as unknown as Prisma.InputJsonValue
   const slug = await uniqueSlug(draft.name)
 
   try {
@@ -357,13 +491,25 @@ export async function forkStrategyDefinition(
         summary: draft.summary,
         thesis: draft.thesis,
         family: draft.family,
-        params: (normalized ?? draft.params) as unknown as Prisma.InputJsonValue,
+        params,
         tags: draft.tags,
         source: draft.source,
         visibility: draft.visibility,
         status: draft.status,
         version: draft.version,
         forked_from_id: draft.forked_from_id,
+        revisions: {
+          create: {
+            version: draft.version,
+            name: draft.name,
+            summary: draft.summary,
+            thesis: draft.thesis,
+            family: draft.family,
+            params,
+            tags: draft.tags,
+            changed_by: draft.owner_address,
+          },
+        },
       },
       include: VIEW_INCLUDE,
     })
@@ -412,23 +558,27 @@ export async function ensureDefinitionForSeat(seat: SeatDefinitionShape): Promis
 
   const rawParams = asParamsObject(seat.params)
   const normalized = normalizeStrategyParams(seat.family, rawParams)
+  const params = (normalized ?? omitSeatMeta(rawParams)) as unknown as Prisma.InputJsonValue
   const isPlatform = seat.owner_address.toLowerCase() === "platform"
   const slug = await uniqueSlug(isPlatform ? seat.name : opaqueSeatSlug(seat.id))
   const hypothesis = typeof rawParams.hypothesis === "string" ? rawParams.hypothesis.trim() : null
   const summarySource = (seat.rationale ?? "").trim()
   const summary = (summarySource || `Competition seat · ${seat.family}`).slice(0, 280)
+  const thesis = hypothesis ? hypothesis.slice(0, 1200) : null
+  const tags = ["competition", seat.family]
+  const owner = seat.owner_address.toLowerCase()
 
   try {
     await prisma.strategyDefinition.create({
       data: {
         slug,
-        owner_address: seat.owner_address.toLowerCase(),
+        owner_address: owner,
         name: seat.name,
         summary,
-        thesis: hypothesis ? hypothesis.slice(0, 1200) : null,
+        thesis,
         family: seat.family,
-        params: (normalized ?? omitSeatMeta(rawParams)) as unknown as Prisma.InputJsonValue,
-        tags: ["competition", seat.family],
+        params,
+        tags,
         source: "competition",
         visibility: isPlatform ? "public" : "private",
         status: "active",
@@ -436,6 +586,19 @@ export async function ensureDefinitionForSeat(seat: SeatDefinitionShape): Promis
         competition_seat_id: seat.id,
         published_at: isPlatform ? seat.created_at : null,
         created_at: seat.created_at,
+        revisions: {
+          create: {
+            version: 1,
+            name: seat.name,
+            summary,
+            thesis,
+            family: seat.family,
+            params,
+            tags,
+            changed_by: owner,
+            created_at: seat.created_at,
+          },
+        },
       },
     })
   } catch (error) {
@@ -459,22 +622,42 @@ export async function syncDefinitionFromSeat(
 ): Promise<void> {
   const existing = await prisma.strategyDefinition.findUnique({
     where: { competition_seat_id: seatId },
-    select: { id: true, summary: true, thesis: true },
+    select: {
+      id: true,
+      name: true,
+      tags: true,
+      version: true,
+      owner_address: true,
+    },
   })
   if (!existing) return
   const normalized = normalizeStrategyParams(input.family, input.params)
+  const params = (normalized ?? input.params) as unknown as Prisma.InputJsonValue
   const summary = input.rationale?.trim()
     ? input.rationale.trim().slice(0, 280)
     : `Competition seat · ${input.family}`
   const hypothesis = input.hypothesis?.trim() ? input.hypothesis.trim().slice(0, 1200) : null
+  const nextVersion = existing.version + 1
   await prisma.strategyDefinition.update({
     where: { id: existing.id },
     data: {
       family: input.family,
-      params: (normalized ?? input.params) as unknown as Prisma.InputJsonValue,
+      params,
       summary,
       thesis: hypothesis,
-      version: { increment: 1 },
+      version: nextVersion,
+      revisions: {
+        create: {
+          version: nextVersion,
+          name: existing.name,
+          summary,
+          thesis: hypothesis,
+          family: input.family,
+          params,
+          tags: existing.tags ?? [],
+          changed_by: existing.owner_address,
+        },
+      },
     },
   })
 }

@@ -8,8 +8,11 @@ import {
   Globe,
   Loader2,
   Lock,
+  Pencil,
+  Play,
   Plus,
   RefreshCw,
+  Square,
   EyeOff,
 } from "lucide-react"
 import { toast } from "sonner"
@@ -26,6 +29,7 @@ import {
   STRATEGY_VISIBILITY_LABELS,
   type StrategyVisibility,
 } from "@/lib/strategies/definition-rules"
+import type { StrategyDeploymentView } from "@/lib/strategies/types"
 import {
   GlassCard,
   GlassCardContent,
@@ -65,6 +69,7 @@ interface DefinitionView {
   visibility: StrategyVisibility
   status: string
   version: number
+  revisionCount: number
   ownerLabel: string
   isOwner: boolean
   forkedFrom: { id: string; slug: string; name: string } | null
@@ -91,12 +96,32 @@ function paramsFor(family: DefinitionFamily): string {
   return JSON.stringify(DEFAULT_DEFINITION_PARAMS[family], null, 2)
 }
 
+function asFamily(value: string): DefinitionFamily {
+  return (DEFINITION_FAMILIES as readonly string[]).includes(value)
+    ? (value as DefinitionFamily)
+    : "momentum"
+}
+
+function fmtUsd(value: number): string {
+  return value.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+}
+
 /**
- * Strategy definitions workspace in Strategy Lab: create private definitions,
- * publish/unlist them, open their public profile and see forks. Creating or
- * forking a definition never deploys it or touches the trading ledger.
+ * Strategy definitions workspace in Strategy Lab: create/edit definitions
+ * (content edits bump version + keep revisions), control visibility, open
+ * public profiles, fork provenance and deploy/pause the existing paper runtime.
+ * Deploying here only touches the simulated paper ledger — never real orders.
  */
-export function StrategyDefinitionsPanel({ address }: { address: string }) {
+export function StrategyDefinitionsPanel({
+  address,
+  activeDeployment,
+  onDeploymentChange,
+}: {
+  address: string
+  /** Existing Strategy Lab active deployment state (single source of truth). */
+  activeDeployment?: StrategyDeploymentView | null
+  onDeploymentChange?: () => void | Promise<void>
+}) {
   const { signMessage } = useUnifiedWallet()
   const signRef = useRef(signMessage)
   useEffect(() => {
@@ -107,7 +132,9 @@ export function StrategyDefinitionsPanel({ address }: { address: string }) {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [updating, setUpdating] = useState<string | null>(null)
+  const [deploymentBusy, setDeploymentBusy] = useState<string | null>(null)
   const [dialogOpen, setDialogOpen] = useState(false)
+  const [editingId, setEditingId] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
   const [formError, setFormError] = useState<string | null>(null)
   const [name, setName] = useState("")
@@ -161,7 +188,9 @@ export function StrategyDefinitionsPanel({ address }: { address: string }) {
       .then(({ ok, status, body }) => {
         if (cancelled) return
         if (!ok) throw new Error((body as { error?: string })?.error || `HTTP ${status}`)
-        setDefinitions(((body as { definitions?: DefinitionView[] }).definitions ?? []) as DefinitionView[])
+        setDefinitions(
+          ((body as { definitions?: DefinitionView[] }).definitions ?? []) as DefinitionView[],
+        )
         setError(null)
       })
       .catch((cause) => {
@@ -178,17 +207,38 @@ export function StrategyDefinitionsPanel({ address }: { address: string }) {
   }, [address, authFetch])
 
   const changeFamily = (value: string) => {
-    const next = value as DefinitionFamily
+    const next = asFamily(value)
     setFamily(next)
-    setParamsText(paramsFor(next))
+    // Only auto-fill defaults when creating; editing keeps the existing params
+    // text so a family switch does not silently discard custom values.
+    if (!editingId) setParamsText(paramsFor(next))
   }
 
-  const openDialog = () => {
+  const openCreateDialog = () => {
+    setEditingId(null)
     setFormError(null)
+    setName("")
+    setSummary("")
+    setThesis("")
+    setFamily("momentum")
+    setVisibility("private")
+    setParamsText(paramsFor("momentum"))
     setDialogOpen(true)
   }
 
-  const create = async () => {
+  const openEditDialog = (definition: DefinitionView) => {
+    setEditingId(definition.id)
+    setFormError(null)
+    setName(definition.name)
+    setSummary(definition.summary ?? "")
+    setThesis(definition.thesis ?? "")
+    setFamily(asFamily(definition.family))
+    setVisibility(definition.visibility)
+    setParamsText(JSON.stringify(definition.params, null, 2))
+    setDialogOpen(true)
+  }
+
+  const submit = async () => {
     setFormError(null)
     let params: Record<string, unknown>
     try {
@@ -203,31 +253,50 @@ export function StrategyDefinitionsPanel({ address }: { address: string }) {
     }
     setSaving(true)
     try {
-      const response = await authFetch("/api/strategies/definitions", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          name,
-          summary: summary || undefined,
-          thesis: thesis || undefined,
-          family,
-          params,
-          visibility,
-        }),
-      })
+      const editing = editingId ? definitions.find((item) => item.id === editingId) : null
+      const response = editingId
+        ? await authFetch(`/api/strategies/definitions/${encodeURIComponent(editingId)}`, {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              name,
+              summary: summary.trim() ? summary : null,
+              thesis: thesis.trim() ? thesis : null,
+              family,
+              params,
+            }),
+          })
+        : await authFetch("/api/strategies/definitions", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              name,
+              summary: summary || undefined,
+              thesis: thesis || undefined,
+              family,
+              params,
+              visibility,
+            }),
+          })
       const body = await response.json().catch(() => ({}))
       if (!response.ok) throw new Error(body?.error || `HTTP ${response.status}`)
-      toast.success("Strategy definition created")
+      const updated = body.definition as DefinitionView
+      if (editingId) {
+        setDefinitions((current) =>
+          current.map((item) => (item.id === updated.id ? updated : item)),
+        )
+        toast.success(
+          editing && updated.version > editing.version
+            ? `Strategy updated to v${updated.version}`
+            : "Strategy details updated",
+        )
+      } else {
+        toast.success("Strategy definition created")
+        await load()
+      }
       setDialogOpen(false)
-      setName("")
-      setSummary("")
-      setThesis("")
-      setVisibility("private")
-      setFamily("momentum")
-      setParamsText(paramsFor("momentum"))
-      await load()
     } catch (cause) {
-      setFormError(cause instanceof Error ? cause.message : "Could not create strategy")
+      setFormError(cause instanceof Error ? cause.message : "Could not save strategy")
     } finally {
       setSaving(false)
     }
@@ -253,6 +322,47 @@ export function StrategyDefinitionsPanel({ address }: { address: string }) {
     }
   }
 
+  const deployToPaper = async (definition: DefinitionView) => {
+    setDeploymentBusy(definition.id)
+    try {
+      const response = await authFetch(
+        `/api/strategies/definitions/${encodeURIComponent(definition.id)}/deploy`,
+        { method: "POST" },
+      )
+      const body = await response.json().catch(() => ({}))
+      if (!response.ok) throw new Error(body?.error || `HTTP ${response.status}`)
+      toast.success(`Paper deployment started for ${definition.name} v${definition.version}`)
+      await onDeploymentChange?.()
+    } catch (cause) {
+      toast.error(cause instanceof Error ? cause.message : "Could not deploy to paper")
+    } finally {
+      setDeploymentBusy(null)
+    }
+  }
+
+  const stopPaper = async () => {
+    if (!activeDeployment) return
+    const busyKey = activeDeployment.definitionId ?? activeDeployment.id
+    setDeploymentBusy(busyKey)
+    try {
+      const response = await authFetch("/api/strategies/deployments/stop", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: activeDeployment.id }),
+      })
+      const body = await response.json().catch(() => ({}))
+      if (!response.ok) throw new Error(body?.error || `HTTP ${response.status}`)
+      toast.success("Paper deployment stopped; new entries are paused")
+      await onDeploymentChange?.()
+    } catch (cause) {
+      toast.error(cause instanceof Error ? cause.message : "Could not stop the paper deployment")
+    } finally {
+      setDeploymentBusy(null)
+    }
+  }
+
+  const editing = editingId ? definitions.find((item) => item.id === editingId) ?? null : null
+
   return (
     <GlassCard>
       <GlassCardHeader>
@@ -261,13 +371,14 @@ export function StrategyDefinitionsPanel({ address }: { address: string }) {
             <div className="flex items-center gap-2">
               <GitFork className="h-4 w-4 text-primary" />
               <GlassCardTitle className="text-lg">My strategy definitions</GlassCardTitle>
-              <Badge variant="outline">Definition only</Badge>
+              <Badge variant="outline">Paper deployable</Badge>
             </div>
             <GlassCardDescription>
-              First-class strategy identities: name, thesis, family and parameters. Keep them
-              private, share an unlisted link, or publish a public profile on the leaderboard.
-              Forking a public strategy copies its definition into your workspace — it never
-              deploys or places orders.
+              First-class strategy identities: metadata, thesis, family and parameters. Keep them
+              private, share an unlisted link, or publish a public profile. Editing content creates
+              a new version with history. &quot;Deploy to paper&quot; runs the existing simulated
+              paper runtime ($100–$500, 15-minute cron, never real orders) and ends any other
+              active paper deployment for this wallet.
             </GlassCardDescription>
           </div>
           <div className="flex items-center gap-2">
@@ -285,7 +396,7 @@ export function StrategyDefinitionsPanel({ address }: { address: string }) {
               )}
               Refresh
             </Button>
-            <Button size="sm" className="gap-2" onClick={openDialog}>
+            <Button size="sm" className="gap-2" onClick={openCreateDialog}>
               <Plus className="h-4 w-4" />
               New strategy
             </Button>
@@ -306,96 +417,176 @@ export function StrategyDefinitionsPanel({ address }: { address: string }) {
               No strategy definitions yet. Create one here, or fork a public strategy from the{" "}
               <Link href="/leaderboard" className="underline underline-offset-4">
                 leaderboard
+              </Link>{" "}
+              or{" "}
+              <Link href="/strategy" className="underline underline-offset-4">
+                strategy directory
               </Link>
               .
             </p>
           </div>
         ) : (
           <div className="space-y-3">
-            {definitions.map((definition) => (
-              <div
-                key={definition.id}
-                className="rounded-lg border border-border/60 bg-background/40 p-4"
-              >
-                <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
-                  <div className="min-w-0">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="font-medium">{definition.name}</span>
-                      <Badge variant="outline" className="gap-1">
-                        {visibilityIcon(definition.visibility)}
-                        {STRATEGY_VISIBILITY_LABELS[definition.visibility]}
-                      </Badge>
-                      <Badge variant="secondary">
-                        {FAMILY_LABELS[definition.family] ?? definition.family}
-                      </Badge>
-                      <Badge variant="outline">v{definition.version}</Badge>
-                      {definition.source === "fork" && (
+            {definitions.map((definition) => {
+              const runningHere = activeDeployment?.definitionId === definition.id
+              const busy = deploymentBusy === definition.id
+              return (
+                <div
+                  key={definition.id}
+                  className={`rounded-lg border p-4 ${
+                    runningHere
+                      ? "border-violet-500/30 bg-violet-500/[0.04]"
+                      : "border-border/60 bg-background/40"
+                  }`}
+                >
+                  <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="font-medium">{definition.name}</span>
                         <Badge variant="outline" className="gap-1">
-                          <GitFork className="h-3 w-3" />
-                          Forked
+                          {visibilityIcon(definition.visibility)}
+                          {STRATEGY_VISIBILITY_LABELS[definition.visibility]}
                         </Badge>
+                        <Badge variant="secondary">
+                          {FAMILY_LABELS[definition.family] ?? definition.family}
+                        </Badge>
+                        <Badge variant="outline">v{definition.version}</Badge>
+                        {definition.source === "fork" && (
+                          <Badge variant="outline" className="gap-1">
+                            <GitFork className="h-3 w-3" />
+                            Forked
+                          </Badge>
+                        )}
+                        {runningHere && (
+                          <Badge
+                            variant="outline"
+                            className="gap-1 border-violet-500/40 text-violet-500"
+                          >
+                            <Play className="h-3 w-3" />
+                            Paper running
+                          </Badge>
+                        )}
+                      </div>
+                      {definition.summary && (
+                        <p className="mt-1 max-w-2xl text-sm text-muted-foreground">
+                          {definition.summary}
+                        </p>
+                      )}
+                      <p className="mt-1 font-mono text-[11px] text-muted-foreground">
+                        /strategy/{definition.slug} · {definition.forks} fork
+                        {definition.forks === 1 ? "" : "s"} · {definition.revisionCount} revision
+                        {definition.revisionCount === 1 ? "" : "s"} · updated{" "}
+                        {definition.updatedAt.slice(0, 10)}
+                      </p>
+                      {runningHere && activeDeployment && (
+                        <p className="mt-1.5 font-mono text-[11px] text-violet-500">
+                          paper v{activeDeployment.definitionVersion ?? definition.version} ·{" "}
+                          {activeDeployment.metrics?.trades ?? 0} trades · equity $
+                          {fmtUsd(activeDeployment.metrics?.equity ?? activeDeployment.budgetUsd)} ·
+                          {" "}
+                          <span
+                            className={
+                              (activeDeployment.metrics?.returnPct ?? 0) >= 0
+                                ? "text-emerald-500"
+                                : "text-red-500"
+                            }
+                          >
+                            {(activeDeployment.metrics?.returnPct ?? 0) >= 0 ? "+" : ""}
+                            {(activeDeployment.metrics?.returnPct ?? 0).toFixed(2)}%
+                          </span>
+                        </p>
+                      )}
+                      {definition.forkedFrom && (
+                        <p className="mt-1 text-xs text-muted-foreground">
+                          Forked from{" "}
+                          {definition.forkedFrom.slug ? (
+                            <Link
+                              href={`/strategy/${definition.forkedFrom.slug}`}
+                              className="underline underline-offset-4"
+                              target="_blank"
+                            >
+                              {definition.forkedFrom.name}
+                            </Link>
+                          ) : (
+                            definition.forkedFrom.name
+                          )}
+                        </p>
                       )}
                     </div>
-                    {definition.summary && (
-                      <p className="mt-1 max-w-2xl text-sm text-muted-foreground">
-                        {definition.summary}
-                      </p>
-                    )}
-                    <p className="mt-1 font-mono text-[11px] text-muted-foreground">
-                      /strategy/{definition.slug} · {definition.forks} fork
-                      {definition.forks === 1 ? "" : "s"} · updated{" "}
-                      {definition.updatedAt.slice(0, 10)}
-                    </p>
-                    {definition.forkedFrom && (
-                      <p className="mt-1 text-xs text-muted-foreground">
-                        Forked from{" "}
-                        {definition.forkedFrom.slug ? (
-                          <Link
-                            href={`/strategy/${definition.forkedFrom.slug}`}
-                            className="underline underline-offset-4"
-                            target="_blank"
-                          >
-                            {definition.forkedFrom.name}
-                          </Link>
-                        ) : (
-                          definition.forkedFrom.name
-                        )}
-                      </p>
-                    )}
-                  </div>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <div className="w-[132px]">
-                      <Select
-                        value={definition.visibility}
-                        onValueChange={(value) =>
-                          void changeVisibility(definition.id, value as StrategyVisibility)
-                        }
-                        disabled={updating === definition.id}
+                    <div className="flex flex-wrap items-center gap-2">
+                      <div className="w-[132px]">
+                        <Select
+                          value={definition.visibility}
+                          onValueChange={(value) =>
+                            void changeVisibility(definition.id, value as StrategyVisibility)
+                          }
+                          disabled={updating === definition.id}
+                        >
+                          <SelectTrigger className="h-8 text-xs">
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            {STRATEGY_VISIBILITIES.map((item) => (
+                              <SelectItem key={item} value={item}>
+                                {STRATEGY_VISIBILITY_LABELS[item]}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      </div>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        className="gap-1.5"
+                        onClick={() => openEditDialog(definition)}
                       >
-                        <SelectTrigger className="h-8 text-xs">
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          {STRATEGY_VISIBILITIES.map((item) => (
-                            <SelectItem key={item} value={item}>
-                              {STRATEGY_VISIBILITY_LABELS[item]}
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                    </div>
-                    {definition.profileUrl && (
-                      <Button variant="outline" size="sm" className="gap-1.5" asChild>
-                        <Link href={definition.profileUrl} target="_blank">
-                          <ExternalLink className="h-3.5 w-3.5" />
-                          View profile
-                        </Link>
+                        <Pencil className="h-3.5 w-3.5" />
+                        Edit
                       </Button>
-                    )}
+                      {runningHere ? (
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          className="gap-1.5"
+                          onClick={() => void stopPaper()}
+                          disabled={busy}
+                        >
+                          {busy ? (
+                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                          ) : (
+                            <Square className="h-3.5 w-3.5" />
+                          )}
+                          Stop paper
+                        </Button>
+                      ) : (
+                        <Button
+                          size="sm"
+                          className="gap-1.5"
+                          onClick={() => void deployToPaper(definition)}
+                          disabled={busy}
+                          title="Start a simulated paper deployment; ends any current active paper deployment"
+                        >
+                          {busy ? (
+                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                          ) : (
+                            <Play className="h-3.5 w-3.5" />
+                          )}
+                          Deploy to paper
+                        </Button>
+                      )}
+                      {definition.profileUrl && (
+                        <Button variant="outline" size="sm" className="gap-1.5" asChild>
+                          <Link href={definition.profileUrl} target="_blank">
+                            <ExternalLink className="h-3.5 w-3.5" />
+                            View profile
+                          </Link>
+                        </Button>
+                      )}
+                    </div>
                   </div>
                 </div>
-              </div>
-            ))}
+              )
+            })}
           </div>
         )}
       </GlassCardContent>
@@ -403,11 +594,13 @@ export function StrategyDefinitionsPanel({ address }: { address: string }) {
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
         <DialogContent className="sm:max-w-lg">
           <DialogHeader>
-            <DialogTitle>New strategy definition</DialogTitle>
+            <DialogTitle>
+              {editingId ? "Edit strategy definition" : "New strategy definition"}
+            </DialogTitle>
             <DialogDescription>
-              A definition stores metadata and parameters only. It starts private, is not
-              deployed, and does not place orders. Parameter bounds are clamped to the paper
-              runtime ranges.
+              {editingId
+                ? "Changing the name, thesis, family or parameters creates a new version and keeps a revision record. Existing paper deployments keep the version they started with. Visibility changes do not bump the version."
+                : "A definition stores metadata and parameters only. It starts private and is not deployed until you start a paper deployment. Parameter bounds are clamped to the paper runtime ranges."}
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-3">
@@ -435,7 +628,7 @@ export function StrategyDefinitionsPanel({ address }: { address: string }) {
                 maxLength={300}
               />
             </div>
-            <div className="grid gap-3 sm:grid-cols-2">
+            <div className={editingId ? "" : "grid gap-3 sm:grid-cols-2"}>
               <div>
                 <label className="mb-1 block text-xs text-muted-foreground">Family</label>
                 <Select value={family} onValueChange={changeFamily}>
@@ -451,24 +644,26 @@ export function StrategyDefinitionsPanel({ address }: { address: string }) {
                   </SelectContent>
                 </Select>
               </div>
-              <div>
-                <label className="mb-1 block text-xs text-muted-foreground">Visibility</label>
-                <Select
-                  value={visibility}
-                  onValueChange={(value) => setVisibility(value as StrategyVisibility)}
-                >
-                  <SelectTrigger>
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {STRATEGY_VISIBILITIES.map((item) => (
-                      <SelectItem key={item} value={item}>
-                        {STRATEGY_VISIBILITY_LABELS[item]}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
+              {!editingId && (
+                <div>
+                  <label className="mb-1 block text-xs text-muted-foreground">Visibility</label>
+                  <Select
+                    value={visibility}
+                    onValueChange={(value) => setVisibility(value as StrategyVisibility)}
+                  >
+                    <SelectTrigger>
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {STRATEGY_VISIBILITIES.map((item) => (
+                        <SelectItem key={item} value={item}>
+                          {STRATEGY_VISIBILITY_LABELS[item]}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+              )}
             </div>
             <div>
               <label className="mb-1 block text-xs text-muted-foreground" htmlFor="def-thesis">
@@ -484,9 +679,18 @@ export function StrategyDefinitionsPanel({ address }: { address: string }) {
               />
             </div>
             <div>
-              <label className="mb-1 block text-xs text-muted-foreground" htmlFor="def-params">
-                Parameters (JSON)
-              </label>
+              <div className="mb-1 flex items-center justify-between">
+                <label className="block text-xs text-muted-foreground" htmlFor="def-params">
+                  Parameters (JSON)
+                </label>
+                <button
+                  type="button"
+                  className="text-[11px] text-muted-foreground underline underline-offset-4 hover:text-foreground"
+                  onClick={() => setParamsText(paramsFor(family))}
+                >
+                  Use defaults
+                </button>
+              </div>
               <Textarea
                 id="def-params"
                 value={paramsText}
@@ -495,14 +699,20 @@ export function StrategyDefinitionsPanel({ address }: { address: string }) {
                 className="font-mono text-xs"
               />
             </div>
+            {editing && (
+              <p className="font-mono text-[11px] text-muted-foreground">
+                currently v{editing.version} · {editing.revisionCount} revision
+                {editing.revisionCount === 1 ? "" : "s"}
+              </p>
+            )}
             {formError && <p className="text-sm text-red-400">{formError}</p>}
             <div className="flex justify-end gap-2">
               <Button variant="outline" onClick={() => setDialogOpen(false)} disabled={saving}>
                 Cancel
               </Button>
-              <Button onClick={() => void create()} disabled={saving}>
+              <Button onClick={() => void submit()} disabled={saving}>
                 {saving ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
-                Create definition
+                {editingId ? "Save changes" : "Create definition"}
               </Button>
             </div>
           </div>

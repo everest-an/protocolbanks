@@ -4,37 +4,22 @@ import { useState } from "react"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
 import {
-  Home,
   Bot,
   Wallet,
-  ArrowLeftRight,
+  ArrowRightLeft,
   Send,
   LayoutGrid,
   X,
 } from "lucide-react"
 import { cn } from "@/lib/utils"
-import {
-  tradingItems,
-  aiCardItems,
-  businessItems,
-  accountItems,
-  type ProductItem,
-} from "@/lib/products-config"
+import { productSections, type ProductItem } from "@/lib/products-config"
 
 // 底部导航 - 4个核心入口 + 1个抽屉触发按钮
 const coreNav = [
   { href: "/trading", label: "AI Trading", icon: Bot },
   { href: "/balances", label: "Balances", icon: Wallet },
   { href: "/pay", label: "Pay", icon: Send },
-  { href: "/history", label: "Activity", icon: ArrowLeftRight },
-]
-
-// 产品分组（用于抽屉）
-const productSections = [
-  { title: "Trading", items: tradingItems },
-  { title: "AI & Card", items: aiCardItems },
-  { title: "Business", items: businessItems },
-  { title: "Account", items: accountItems },
+  { href: "/history", label: "Activity", icon: ArrowRightLeft },
 ]
 
 function ProductSection({
@@ -109,6 +94,8 @@ export function MobileNav() {
     "/media-kit",
     "/whitepaper",
     "/guides",
+    "/leaderboard",
+    "/strategy",
     "/live-track-record",
     "/risk-disclosure",
     "/privacy",
@@ -170,7 +157,7 @@ export function MobileNav() {
           <div className="px-4 pb-4">
             {productSections.map((section) => (
               <ProductSection
-                key={section.title}
+                key={section.id}
                 title={section.title}
                 items={section.items}
                 pathname={pathname}

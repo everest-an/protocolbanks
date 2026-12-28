@@ -34,6 +34,42 @@ export function strategyProfilePath(slug: string): string {
   return `/strategy/${slug}`
 }
 
+export interface DefinitionContentSnapshot {
+  name: string
+  summary: string | null
+  thesis: string | null
+  family: string
+  params: unknown
+  tags: string[]
+}
+
+/** Key-order-independent JSON, used to detect real parameter changes. */
+export function stableDefinitionJson(value: unknown): string {
+  if (Array.isArray(value)) return `[${value.map(stableDefinitionJson).join(",")}]`
+  if (value && typeof value === "object") {
+    const record = value as Record<string, unknown>
+    const keys = Object.keys(record).sort()
+    return `{${keys.map((key) => `${JSON.stringify(key)}:${stableDefinitionJson(record[key])}`).join(",")}}`
+  }
+  return JSON.stringify(value ?? null)
+}
+
+/**
+ * True when an edit changes strategy content (which bumps the definition
+ * version and writes a revision). Visibility-only edits do not bump versions.
+ */
+export function definitionContentChanged(
+  current: DefinitionContentSnapshot,
+  next: DefinitionContentSnapshot,
+): boolean {
+  if (current.name !== next.name) return true
+  if ((current.summary ?? null) !== (next.summary ?? null)) return true
+  if ((current.thesis ?? null) !== (next.thesis ?? null)) return true
+  if (current.family !== next.family) return true
+  if ((current.tags ?? []).join("\u0000") !== (next.tags ?? []).join("\u0000")) return true
+  return stableDefinitionJson(current.params) !== stableDefinitionJson(next.params)
+}
+
 function fnv1a(input: string, seed: number): string {
   let hash = seed >>> 0
   for (let i = 0; i < input.length; i += 1) {

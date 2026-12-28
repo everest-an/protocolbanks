@@ -162,6 +162,10 @@ export default async function LeaderboardPage({ searchParams }: { searchParams: 
                 open Strategy Lab
               </Link>
               <span>·</span>
+              <Link href="/strategy" className="underline underline-offset-4 hover:text-[#111111]">
+                community directory
+              </Link>
+              <span>·</span>
               <a href="#methodology" className="underline underline-offset-4 hover:text-[#111111]">
                 methodology
               </a>

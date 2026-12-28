@@ -3,10 +3,13 @@ import {
   canEditDefinition,
   canForkDefinition,
   canViewDefinition,
+  definitionContentChanged,
   isStrategyVisibility,
   slugifyStrategyName,
+  stableDefinitionJson,
   strategyOwnerLabel,
   strategyProfilePath,
+  type DefinitionContentSnapshot,
   type ForkSourceShape,
 } from "@/lib/strategies/definition-rules"
 import {
@@ -191,6 +194,39 @@ describe("strategy definition rules", () => {
     const longName = buildForkDraft({ ...SOURCE, name: "x".repeat(80) }, OWNER).name
     expect(longName.length).toBeLessThanOrEqual(80)
     expect(longName.endsWith(" (fork)")).toBe(true)
+  })
+})
+
+describe("definition revisions & content change detection", () => {
+  it("ignores params key order and detects real content changes", () => {
+    const base: DefinitionContentSnapshot = {
+      name: "Rules momentum",
+      summary: "summary",
+      thesis: null,
+      family: "momentum",
+      params: { lookback: 24, entry: 0.8, nested: { b: 2, a: 1 } },
+      tags: ["momentum", "test"],
+    }
+    expect(
+      definitionContentChanged(base, {
+        ...base,
+        params: { nested: { a: 1, b: 2 }, entry: 0.8, lookback: 24 },
+      }),
+    ).toBe(false)
+    expect(
+      stableDefinitionJson({ b: 1, a: { y: 2, x: 1 } }),
+    ).toBe(stableDefinitionJson({ a: { x: 1, y: 2 }, b: 1 }))
+    expect(definitionContentChanged(base, { ...base, params: { ...base.params, lookback: 48 } })).toBe(true)
+    expect(definitionContentChanged(base, { ...base, name: "Renamed" })).toBe(true)
+    expect(definitionContentChanged(base, { ...base, summary: "new" })).toBe(true)
+    expect(definitionContentChanged(base, { ...base, thesis: "mechanism" })).toBe(true)
+    expect(definitionContentChanged(base, { ...base, family: "mean_reversion" })).toBe(true)
+    expect(definitionContentChanged(base, { ...base, tags: ["momentum"] })).toBe(true)
+  })
+
+  it("exposes revisionCount on definition views", () => {
+    expect(toStrategyDefinitionView(makeRow({ _count: { forks: 1, revisions: 3 } }), null).revisionCount).toBe(3)
+    expect(toStrategyDefinitionView(makeRow(), null).revisionCount).toBe(1)
   })
 })
 

@@ -461,6 +461,11 @@ export default function StrategyLabPage() {
                   <Badge variant="outline" className="border-violet-500/40 text-violet-500">
                     Paper deployment
                   </Badge>
+                  {deployment.definitionId && (
+                    <Badge variant="outline">
+                      Definition v{deployment.definitionVersion ?? 1}
+                    </Badge>
+                  )}
                   <Badge
                     variant="outline"
                     className={VALIDATION_STYLE[deployment.validationStatus] ?? ""}
@@ -646,7 +651,13 @@ export default function StrategyLabPage() {
         </GlassCardContent>
       </GlassCard>
 
-      {address ? <StrategyDefinitionsPanel address={address} /> : null}
+      {address ? (
+        <StrategyDefinitionsPanel
+          address={address}
+          activeDeployment={deployment}
+          onDeploymentChange={load}
+        />
+      ) : null}
 
       <CompetitionPanel />
 

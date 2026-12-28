@@ -1,6 +1,7 @@
 import { Prisma } from "@prisma/client"
 import { prisma } from "@/lib/prisma"
 import { invalidateAgentForWallet } from "@/lib/trading/agent"
+import { isDefinitionFamily, normalizeStrategyParams } from "./params"
 import type { StrategyDeploymentView } from "./types"
 
 function paramsLabel(params: unknown, family: string): string {
@@ -66,7 +67,10 @@ export async function getActiveDeployment(
   const deployment = await prisma.strategyDeployment.findFirst({
     where: { wallet_address: wallet, status: "active" },
     orderBy: { created_at: "desc" },
-    include: { candidate: { select: { name: true, validation_status: true } } },
+    include: {
+      candidate: { select: { name: true, validation_status: true } },
+      definition: { select: { id: true, slug: true, name: true } },
+    },
   })
   if (!deployment) return null
 
@@ -89,7 +93,63 @@ export async function getActiveDeployment(
       deployment.budget_usd,
       deployment.started_at,
     ),
+    definitionId: deployment.definition?.id ?? null,
+    definitionSlug: deployment.definition?.slug ?? null,
+    definitionName: deployment.definition?.name ?? null,
+    definitionVersion: deployment.definition_version ?? null,
   }
+}
+
+/**
+ * Shared paper-deployment activation: ends any prior active deployment, closes
+ * dangling open paper positions, resets the paper account state and invalidates
+ * the cached agent. Used by both candidate deployments and definition
+ * deployments so paper behavior stays identical.
+ */
+async function startPaperDeployment(input: {
+  wallet: string
+  candidateId: string
+  family: string
+  params: Prisma.InputJsonValue
+  budgetUsd: number
+  definitionId?: string | null
+  definitionVersion?: number | null
+  metricsNote: Record<string, unknown>
+}): Promise<void> {
+  await prisma.strategyDeployment.updateMany({
+    where: { wallet_address: input.wallet, status: "active" },
+    data: { status: "ended", ended_at: new Date() },
+  })
+
+  await prisma.strategyDeployment.create({
+    data: {
+      wallet_address: input.wallet,
+      candidate_id: input.candidateId,
+      definition_id: input.definitionId ?? null,
+      definition_version: input.definitionVersion ?? null,
+      family: input.family,
+      params: input.params,
+      stage: "paper",
+      status: "active",
+      budget_usd: input.budgetUsd,
+      metrics: input.metricsNote as Prisma.InputJsonValue,
+    },
+  })
+
+  // A new deployment starts from a clean paper ledger. Close any dangling
+  // paper positions from the previous deployment before resetting the state.
+  await prisma.tradeRecord.updateMany({
+    where: { wallet_address: input.wallet, mode: "paper", status: "open" },
+    data: { status: "closed", closed_at: new Date() },
+  })
+
+  await prisma.tradingAccount.upsert({
+    where: { wallet_address: input.wallet },
+    create: { wallet_address: input.wallet, status: "paper" },
+    update: { status: "paper", state_json: Prisma.DbNull },
+  })
+
+  invalidateAgentForWallet(input.wallet)
 }
 
 export async function deployStrategy(
@@ -137,41 +197,100 @@ export async function deployStrategy(
     throw new Error("Stop live trading before deploying a paper strategy")
   }
 
-  await prisma.strategyDeployment.updateMany({
-    where: { wallet_address: wallet, status: "active" },
-    data: { status: "ended", ended_at: new Date() },
-  })
-
   const budgetUsd = Math.min(500, Math.max(100, account?.budget_usd ?? 500))
-  await prisma.strategyDeployment.create({
-    data: {
-      wallet_address: wallet,
-      candidate_id: candidateId,
-      family: evaluation.family,
-      params: evaluation.params as Prisma.InputJsonValue,
-      stage: "paper",
-      status: "active",
-      budget_usd: budgetUsd,
-      metrics: {
-        note: "paper deployment; real market data, simulated fills",
-      },
+  await startPaperDeployment({
+    wallet,
+    candidateId,
+    family: evaluation.family,
+    params: evaluation.params as Prisma.InputJsonValue,
+    budgetUsd,
+    metricsNote: {
+      note: "paper deployment; real market data, simulated fills",
     },
   })
 
-  // A new deployment starts from a clean paper ledger. Close any dangling
-  // paper positions from the previous deployment before resetting the state.
-  await prisma.tradeRecord.updateMany({
-    where: { wallet_address: wallet, mode: "paper", status: "open" },
-    data: { status: "closed", closed_at: new Date() },
-  })
+  const active = await getActiveDeployment(wallet)
+  if (!active) throw new Error("Deployment was created but could not be read back")
+  return active
+}
 
-  await prisma.tradingAccount.upsert({
+/**
+ * Deploy one of the caller's own active definitions to the existing paper
+ * runtime. This is paper-only (simulated fills, no real orders) and requires no
+ * validation gate because definitions are unvalidated user-authored parameter
+ * sets; the synthetic candidate is excluded from the discovery catalog.
+ */
+export async function deployDefinitionStrategy(
+  walletAddress: string,
+  definitionIdOrSlug: string,
+): Promise<StrategyDeploymentView> {
+  const wallet = walletAddress.toLowerCase()
+  const definition = await prisma.strategyDefinition.findFirst({
+    where: {
+      OR: [{ id: definitionIdOrSlug }, { slug: definitionIdOrSlug }],
+      owner_address: wallet,
+      status: "active",
+    },
+  })
+  if (!definition) throw new Error("Strategy definition not found")
+  if (!isDefinitionFamily(definition.family)) {
+    throw new Error("Unsupported strategy family")
+  }
+  const params = normalizeStrategyParams(definition.family, definition.params)
+  if (!params) throw new Error("Strategy definition parameters are invalid")
+
+  const account = await prisma.tradingAccount.findUnique({
     where: { wallet_address: wallet },
-    create: { wallet_address: wallet, status: "paper" },
-    update: { status: "paper", state_json: Prisma.DbNull },
+    select: { status: true, budget_usd: true },
+  })
+  if (account?.status === "live") {
+    throw new Error("Stop live trading before deploying a paper strategy")
+  }
+
+  const sourceKey = `definition:${definition.id}:v${definition.version}`
+  const summary = (
+    definition.summary?.trim() ||
+    `Paper deployment of strategy definition v${definition.version}`
+  ).slice(0, 600)
+  const candidate = await prisma.strategyCandidate.upsert({
+    where: { source_key: sourceKey },
+    create: {
+      source_key: sourceKey,
+      source_type: "definition",
+      source_url: `https://www.protocolbanks.com/strategy/${definition.slug}`,
+      name: `${definition.name} · v${definition.version}`.slice(0, 160),
+      summary,
+      license: "INTERNAL",
+      strategy_type: "logic",
+      status: "paper",
+      validation_status: "unvalidated",
+      runtime_supported: true,
+      tags: ["definition", definition.family, ...(definition.tags ?? [])].slice(0, 8),
+      metadata: {
+        definition: true,
+        definitionId: definition.id,
+        definitionVersion: definition.version,
+        family: definition.family,
+      } as Prisma.InputJsonValue,
+    },
+    update: {},
+    select: { id: true },
   })
 
-  invalidateAgentForWallet(wallet)
+  const budgetUsd = Math.min(500, Math.max(100, account?.budget_usd ?? 500))
+  await startPaperDeployment({
+    wallet,
+    candidateId: candidate.id,
+    definitionId: definition.id,
+    definitionVersion: definition.version,
+    family: definition.family,
+    params: params as unknown as Prisma.InputJsonValue,
+    budgetUsd,
+    metricsNote: {
+      note: "paper deployment from strategy definition; real market data, simulated fills; unvalidated",
+      definitionVersion: definition.version,
+    },
+  })
 
   const active = await getActiveDeployment(wallet)
   if (!active) throw new Error("Deployment was created but could not be read back")
