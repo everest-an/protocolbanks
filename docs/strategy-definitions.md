@@ -111,12 +111,83 @@ owner-label privacy (no address leak), view shaping and single-strategy report
 construction. P0 tests were updated for `definitionId` / `profileUrl` and the
 CSV `Profile URL` column.
 
-## Explicit non-goals for P1
+## P2 additions — versioned edits, paper deployment, directory, navigation
 
-- No strategy execution from definitions or forks, no automatic deployment, no
-  order placement, no copy trading, no profit sharing, no Signal Board.
-- No editing of parameters after creation (later versioned edit).
-- No user-deployment performance on public profiles yet — performance is shown
-  for seat-backed platform strategies through the P0 engine; forked/user
-  definitions show metadata and an honest empty performance state.
+### Versioned edits
+
+- `PATCH /api/strategies/definitions/[id]` now also accepts `family` and
+  `params` (same three-family normalization). Changing **content** (`name`,
+  `summary`, `thesis`, `tags`, `family`, `params`) bumps `version` and appends
+  a row to `strategy_definition_revisions` (migration
+  `scripts/058_strategy_definition_revisions_and_deployments.sql`).
+- Visibility-only edits keep the version unchanged. Existing deployments keep
+  the version/params snapshot they started with.
+- `GET /api/strategies/definitions/[id]/revisions` returns the owner's revision
+  history (newest first; `changed_by` is never returned). Existing definitions
+  were backfilled with a revision row at their current version.
+- StrategyDefinitionsPanel in Strategy Lab has an Edit dialog (name, summary,
+  thesis, family, params JSON with "Use defaults") and shows `vN` + revision
+  count.
+
+### Paper deployment from a definition
+
+- `POST /api/strategies/definitions/[id]/deploy` deploys one of the caller's
+  active definitions to the **existing paper runtime** via
+  `deployDefinitionStrategy()` in `lib/strategies/deployments.ts`:
+  - Reuses the same `StrategyDeployment` ledger reset helper, paper account
+    reset, agent invalidation, `TradeRecord.strategy_deployment_id` attribution
+    and 15-minute paper cron as candidate deployments.
+  - Only one active deployment per wallet (starting a new one ends the
+    previous, exactly like candidate paper deployments). Live accounts are
+    blocked with 409. No real orders and no auto-promotion to live.
+  - A synthetic `StrategyCandidate` with `source_type = "definition"`,
+    `status = "paper"`, `validation_status = "unvalidated"` provides provenance
+    per definition version. Definition candidates are excluded from the shared
+    discovery catalog and its counts, so private definitions never leak.
+  - `StrategyDeployment` gains `definition_id` (FK, SetNull) and
+    `definition_version`; `GET /api/strategies/deployments` returns
+    `definitionId`, `definitionSlug`, `definitionName`, `definitionVersion`.
+- StrategyDefinitionsPanel shows "Deploy to paper" / "Stop paper" and live
+  paper metrics, and refreshes the existing Strategy Lab deployment card via
+  `onDeploymentChange` (same `/api/strategies/deployments` state and stop
+  endpoint). The existing Strategy Lab paper deployment card is unchanged
+  apart from a "Definition vN" badge.
+
+### Owner performance on profiles + public directory
+
+- Public/unlisted owner definitions now show performance for their **latest
+  deployment** using the same P0 metrics engine (paper snapshots only when the
+  deployment is active; ended deployments fall back to their realized-trade
+  curve). Entries are labelled `owner definition — not in the platform
+  competition`, never ranked on the platform leaderboard, and never expose
+  wallet addresses.
+- Per-strategy CSV/PDF reports work for deployed owner definitions through the
+  same branded builders.
+- New **Strategy Directory** at `/strategy` (+ `GET /api/strategies/public`)
+  lists active **public** owner definitions (private/unlisted never listed),
+  with window tabs, thesis/summary, version, forks, paper metrics when
+  deployed, and links to profiles. Platform seats remain on `/leaderboard`.
+  `/strategy` is in the sitemap and footer; leaderboard links to it.
+
+### Logged-in navigation cleanup
+
+- `lib/products-config.ts` now exposes four shared `productSections` used by
+  both the desktop sidebar and the mobile drawer:
+  1. **Trading** — AI Trading, Strategy Lab, Leaderboard
+  2. **Payments & Acquiring** — Payments, Batch Payments, Split Payments,
+     Subscriptions, Receive, Contacts, Transactions, Swap / OTC, On/Off Ramp,
+     SDK / Embed
+  3. **AI & Agents** — Agent Commerce, Agent Fleet, Payment Agents, Agent
+     Proposals, Agent API, MCP Server, Card
+  4. **Finance & Account** — Finance, Analytics, Wallet, Settings
+
+## Explicit non-goals for P2
+
+- No real-money/live execution from definitions or forks, no automatic
+  promotion to shadow/live, no order-placement changes, no copy trading, no
+  profit sharing, no Signal Board.
+- No deletion/archiving UI for definitions, no restoring old revisions to a
+  deployment (revisions are audit history only).
+- Forked definitions never execute on their own: the owner must explicitly
+  click "Deploy to paper" on their own copy.
 - No marketplace fees or token mechanics.

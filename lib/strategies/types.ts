@@ -5,6 +5,7 @@ export type StrategySourceType =
   | "curated"
   | "trader"
   | "competition"
+  | "definition"
 export type StrategyType = "code" | "logic"
 export type StrategyStatus =
   | "discovered"
@@ -101,4 +102,9 @@ export interface StrategyDeploymentView {
   startedAt: string
   endedAt: string | null
   metrics: StrategyDeploymentMetrics
+  /** Set when the deployment runs a StrategyDefinition (paper only in P2). */
+  definitionId: string | null
+  definitionSlug: string | null
+  definitionName: string | null
+  definitionVersion: number | null
 }

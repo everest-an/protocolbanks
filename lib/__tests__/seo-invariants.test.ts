@@ -39,6 +39,7 @@ describe("sitemap invariants", () => {
       "/pricing",
       "/builders",
       "/leaderboard",
+      "/strategy",
       "/guides",
       "/agents",
       "/docs",

@@ -2508,24 +2508,30 @@ model StrategyEvaluation {
 /// A strategy variant deployed to one wallet. Stage is paper | shadow | live;
 /// the agent reads the active paper deployment and runs its parameter set.
 model StrategyDeployment {
-  id             String   @id @default(uuid())
-  wallet_address String
-  candidate_id   String
-  family         String
-  params         Json
-  stage          String   @default("paper") // paper | shadow | live
-  status         String   @default("active") // active | paused | ended
-  budget_usd     Float    @default(500)
-  started_at     DateTime @default(now())
-  ended_at       DateTime?
-  metrics        Json?
-  created_at     DateTime @default(now())
-  updated_at     DateTime @updatedAt
+  id                 String   @id @default(uuid())
+  wallet_address     String
+  candidate_id       String
+  /// Set when this deployment was started from a StrategyDefinition (paper
+  /// only in P2); null for discovery/competition deployments.
+  definition_id      String?
+  definition_version Int?
+  family             String
+  params             Json
+  stage              String   @default("paper") // paper | shadow | live
+  status             String   @default("active") // active | paused | ended
+  budget_usd         Float    @default(500)
+  started_at         DateTime @default(now())
+  ended_at           DateTime?
+  metrics            Json?
+  created_at         DateTime @default(now())
+  updated_at         DateTime @updatedAt
 
-  candidate StrategyCandidate @relation(fields: [candidate_id], references: [id], onDelete: Cascade)
+  candidate  StrategyCandidate   @relation(fields: [candidate_id], references: [id], onDelete: Cascade)
+  definition StrategyDefinition? @relation(fields: [definition_id], references: [id], onDelete: SetNull)
 
   @@index([wallet_address, status, stage])
   @@index([candidate_id])
+  @@index([definition_id])
   @@map("strategy_deployments")
 }
 
@@ -2555,14 +2561,39 @@ model StrategyDefinition {
   created_at          DateTime  @default(now())
   updated_at          DateTime  @updatedAt
 
-  forkedFrom StrategyDefinition?  @relation("StrategyDefinitionFork", fields: [forked_from_id], references: [id], onDelete: SetNull)
-  forks      StrategyDefinition[] @relation("StrategyDefinitionFork")
+  forkedFrom  StrategyDefinition?           @relation("StrategyDefinitionFork", fields: [forked_from_id], references: [id], onDelete: SetNull)
+  forks       StrategyDefinition[]          @relation("StrategyDefinitionFork")
+  revisions   StrategyDefinitionRevision[]
+  deployments StrategyDeployment[]
 
   @@index([owner_address, status])
   @@index([visibility, status])
   @@index([family])
   @@index([forked_from_id])
   @@map("strategy_definitions")
+}
+
+/// Append-only revision history for a strategy definition. A new revision is
+/// written whenever content (name, summary, thesis, tags, family or params)
+/// changes; StrategyDefinition.version always equals the latest revision.
+model StrategyDefinitionRevision {
+  id            String   @id @default(uuid())
+  definition_id String
+  version       Int
+  name          String
+  summary       String?
+  thesis        String?
+  family        String
+  params        Json
+  tags          String[] @default([])
+  changed_by    String
+  created_at    DateTime @default(now())
+
+  definition StrategyDefinition @relation(fields: [definition_id], references: [id], onDelete: Cascade)
+
+  @@unique([definition_id, version])
+  @@index([definition_id, created_at])
+  @@map("strategy_definition_revisions")
 }
 
 /// Product analytics for the acquisition funnel: one row per event, written by

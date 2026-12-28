@@ -16,6 +16,8 @@ const patchSchema = z
     summary: z.string().trim().max(300).nullable().optional(),
     thesis: z.string().trim().max(1200).nullable().optional(),
     tags: z.array(z.string().trim().min(1).max(24)).max(8).optional(),
+    family: z.enum(["momentum", "mean_reversion", "funding_carry"]).optional(),
+    params: z.record(z.unknown()).optional(),
     visibility: z.enum(["private", "unlisted", "public"]).optional(),
   })
   .refine((value) => Object.keys(value).length > 0, { message: "No fields to update" })
@@ -45,9 +47,10 @@ export async function GET(request: NextRequest, { params }: Context) {
 }
 
 /**
- * PATCH /api/strategies/definitions/[id] — owner-only metadata/visibility edit.
- * Parameters are intentionally immutable in P1; changing them would need a new
- * version and is part of the later strategy editing phase.
+ * PATCH /api/strategies/definitions/[id] — owner-only edit. Changing content
+ * (name, summary, thesis, tags, family or params) bumps the version and
+ * appends a revision; visibility-only edits do not bump the version.
+ * Existing deployments keep the version/params snapshot they started with.
  */
 export async function PATCH(request: NextRequest, { params }: Context) {
   return withAuth(
@@ -65,6 +68,9 @@ export async function PATCH(request: NextRequest, { params }: Context) {
           { error: "Invalid strategy update", issues: parsed.error.flatten() },
           { status: 400 },
         )
+      }
+      if (parsed.data.params && JSON.stringify(parsed.data.params).length > 4000) {
+        return NextResponse.json({ error: "params payload is too large" }, { status: 400 })
       }
       try {
         const definition = await updateStrategyDefinition(id, address, parsed.data)
