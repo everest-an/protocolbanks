@@ -22,6 +22,7 @@ const ROUTES: SitemapRoute[] = [
   { path: "/builders", priority: 0.8, changeFrequency: "weekly", updatedAt: "2026-12-23" },
   { path: "/leaderboard", priority: 0.8, changeFrequency: "daily", updatedAt: "2026-12-28" },
   { path: "/strategy", priority: 0.8, changeFrequency: "daily", updatedAt: "2026-12-28" },
+  { path: "/strategy/daily", priority: 0.8, changeFrequency: "daily", updatedAt: "2026-12-28" },
   { path: "/guides", priority: 0.7, changeFrequency: "weekly", updatedAt: "2026-12-27" },
   { path: "/trading", priority: 0.6, changeFrequency: "daily", updatedAt: "2026-12-13" },
   { path: "/aevum-pay", priority: 0.8, changeFrequency: "daily", updatedAt: "2026-12-11" },

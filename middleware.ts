@@ -57,6 +57,9 @@ function checkRateLimit(ip: string, limit: number, windowMs: number): boolean {
 // Paths that require additional security checks
 const protectedApiPaths = ["/api/verify-payment", "/api/audit-log", "/api/transactions"]
 
+// Static pages under /strategy that must not go through the definition-slug probe.
+const STRATEGY_STATIC_SLUGS = new Set(["daily"])
+
 const STRATEGY_NOT_FOUND_HTML = `<!doctype html>
 <html lang="en">
 <head>
@@ -193,12 +196,15 @@ export async function middleware(request: NextRequest) {
     if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug) || slug.length > 80) {
       return strategyNotFoundResponse()
     }
-    try {
-      const probeUrl = new URL(`/api/strategies/public/${encodeURIComponent(slug)}`, request.url)
-      const probe = await fetch(probeUrl, { method: "HEAD", cache: "no-store" })
-      if (probe.status === 404) return strategyNotFoundResponse()
-    } catch {
-      // Fall through to the page, which renders its own not-found state.
+    // Static strategy pages (e.g. /strategy/daily) are not definition slugs.
+    if (!STRATEGY_STATIC_SLUGS.has(slug)) {
+      try {
+        const probeUrl = new URL(`/api/strategies/public/${encodeURIComponent(slug)}`, request.url)
+        const probe = await fetch(probeUrl, { method: "HEAD", cache: "no-store" })
+        if (probe.status === 404) return strategyNotFoundResponse()
+      } catch {
+        // Fall through to the page, which renders its own not-found state.
+      }
     }
   }
 

@@ -111,6 +111,10 @@ export default async function StrategyDirectoryPage({
                 open Strategy Lab
               </Link>
               <span>·</span>
+              <Link href="/strategy/daily" className="underline underline-offset-4 hover:text-[#111111]">
+                strategy lab daily
+              </Link>
+              <span>·</span>
               <a href="#methodology" className="underline underline-offset-4 hover:text-[#111111]">
                 methodology
               </a>
