@@ -90,3 +90,17 @@ export function profileToReport(profile: PublicStrategyProfile): StrategyLeaderb
 export function strategyProfileUrl(slug: string): string {
   return strategyProfilePath(slug)
 }
+
+/**
+ * Lightweight visibility check used by the middleware HEAD probe so missing,
+ * private or archived strategy profiles return a real HTTP 404 instead of a
+ * streamed 200 not-found UI (the root layout has a loading boundary).
+ */
+export async function isPublicStrategySlug(slug: string): Promise<boolean> {
+  if (!slug) return false
+  const row = await prisma.strategyDefinition.findFirst({
+    where: { slug, status: "active", visibility: { in: ["public", "unlisted"] } },
+    select: { id: true },
+  })
+  return Boolean(row)
+}

@@ -84,7 +84,9 @@ The P0 leaderboard API now also returns `definitionId`, `definitionSlug` and
   - **Download CSV / Download PDF** buttons preserved across window/sort
   - methodology & risk-disclosure panel
   - empty and database-unavailable states are explicit; no invented numbers
-- **`/strategy/[slug]`** — public strategy profile:
+- **`/strategy/[slug]`** — public strategy profile (missing/private/archived
+  slugs return a real HTTP 404: middleware probes `HEAD /api/strategies/public/[slug]`
+  before the streamed page renders, since the root layout has a loading boundary):
   - metadata, owner label, family/version/visibility, thesis
   - performance for the selected window (rank, mode, low-sample warning,
     ROI/MDD/Sharpe/win rate/profit factor/Calmar/confidence/score, equity source)
