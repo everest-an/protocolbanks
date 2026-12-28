@@ -40,6 +40,7 @@ describe("sitemap invariants", () => {
       "/builders",
       "/leaderboard",
       "/strategy",
+      "/strategy/daily",
       "/guides",
       "/agents",
       "/docs",

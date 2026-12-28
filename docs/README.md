@@ -23,6 +23,7 @@ the control plane for agent commerce. Start here and follow the links.
 | [Strategy principles](strategy-principles.md) | The non-negotiable quant/research rules behind the competition, validation gates and external reporting |
 | [Strategy performance & leaderboard](strategy-performance.md) | Unified performance engine, public leaderboard API, and branded CSV/PDF exports |
 | [Strategy definitions, profiles & forks](strategy-definitions.md) | StrategyDefinition entity, visibility, definition-only forks, public profile pages and per-strategy reports |
+| [Strategy Lab Daily](strategy-daily.md) | Daily whale watch + paper league brief, public page/API and branded chart/post generator |
 | [Capacity curve](capacity-curve.md) | Linear market-impact capacity study across real capital sizes; `capacityUsd` gate |
 | [Trader Watch](trader-watch.md) | Public Hyperliquid address tracking, style inference, hypotheses and the no-copy-trading limits |
 | [Escrow Design](ESCROW_DESIGN.md) | Design-only: contract escrow, roles, interface and legal limits |
