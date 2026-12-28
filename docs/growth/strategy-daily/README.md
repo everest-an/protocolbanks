@@ -10,7 +10,6 @@ node docs\growth\strategy-daily\generate.mjs
 
 Outputs in `out/` (gitignored):
 
-- `daily-<YYYY-MM-DD>.json` — brief + `social.postText` / `social.replyText`
-- `whale-board-<YYYY-MM-DD>.png` — 1200×675 @2x whale watch card
-- `strategy-board-<YYYY-MM-DD>.png` — 1200×675 @2x paper league card
+- `daily-<YYYY-MM-DD>.json` — brief + `social.postText` (required hashtags) / `social.replyText`
+- `strategy-daily-<YYYY-MM-DD>.png` — ONE 1200×1500 (4:5) @2x card in the site UI style; attached as the single image per post so X does not crop or overlay multiple images
 - `posted-state.json` — appended by the daily X automation after posting
