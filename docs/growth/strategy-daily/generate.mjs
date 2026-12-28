@@ -72,7 +72,7 @@ const assets = {
   logoWord: `data:image/png;base64,${fs.readFileSync(path.join(ROOT, "public/logo-text-black.png")).toString("base64")}`,
 }
 
-let imagePaths = []
+const imagePaths = []
 if (SHOULD_RENDER) {
   let chromium
   try {
