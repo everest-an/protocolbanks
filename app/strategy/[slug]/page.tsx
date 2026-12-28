@@ -288,9 +288,11 @@ export default async function StrategyProfilePage({
               <span className="rounded border border-[#E4E2DD] bg-white px-2 py-1 font-mono uppercase tracking-[0.08em]">
                 {entry.mode}
               </span>
-              <span className="rounded border border-[#E4E2DD] bg-white px-2 py-1 font-mono uppercase tracking-[0.08em]">
-                {entry.stage}
-              </span>
+              {entry.stage !== entry.mode ? (
+                <span className="rounded border border-[#E4E2DD] bg-white px-2 py-1 font-mono uppercase tracking-[0.08em]">
+                  {entry.stage}
+                </span>
+              ) : null}
               {entry.ranked ? (
                 <span className="rounded border border-[#E4E2DD] bg-white px-2 py-1 font-mono uppercase tracking-[0.08em]">
                   leaderboard rank #{entry.rank}
