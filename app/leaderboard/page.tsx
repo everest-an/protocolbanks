@@ -230,7 +230,7 @@ export default async function LeaderboardPage({ searchParams }: { searchParams: 
                 <p className="font-mono text-[10px] uppercase tracking-[0.12em] text-[#6F6B64]">
                   top strategy · {WINDOW_LABELS[query.window]}
                 </p>
-                <p className="mt-3 truncate text-2xl font-semibold">
+                <p className="mt-3 break-words text-2xl font-semibold leading-tight">
                   {summary.top ? (
                     summary.top.definitionSlug ? (
                       <Link href={`/strategy/${summary.top.definitionSlug}`} className="hover:underline">
@@ -343,7 +343,7 @@ export default async function LeaderboardPage({ searchParams }: { searchParams: 
                       <th className="px-4 py-3 font-medium">Stage</th>
                       <th className="px-4 py-3 text-right font-medium">Net PnL</th>
                       <th className="px-4 py-3 text-right font-medium">ROI</th>
-                      <th className="px-4 py-3 text-right font-medium">Max DD</th>
+                      <th className="whitespace-nowrap px-4 py-3 text-right font-medium">Max DD</th>
                       <th className="px-4 py-3 text-right font-medium">Sharpe</th>
                       <th className="px-4 py-3 text-right font-medium">Win %</th>
                       <th className="px-4 py-3 text-right font-medium">PF</th>

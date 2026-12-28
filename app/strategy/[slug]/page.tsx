@@ -44,12 +44,9 @@ async function loadProfile(
 export async function generateMetadata({ params }: { params: Params }): Promise<Metadata> {
   const { slug } = await params
   const profile = await loadProfile(slug)
-  if (!profile) {
-    return {
-      title: "Strategy not found — ProtocolBANKS",
-      robots: { index: false, follow: false },
-    }
-  }
+  // Call notFound() here (not only in the page) so Next resolves the 404 status
+  // before streaming the response for private/archived/missing profiles.
+  if (!profile) notFound()
   const def = profile.definition
   const description = (
     def.summary ||
@@ -291,9 +288,11 @@ export default async function StrategyProfilePage({
               <span className="rounded border border-[#E4E2DD] bg-white px-2 py-1 font-mono uppercase tracking-[0.08em]">
                 {entry.mode}
               </span>
-              <span className="rounded border border-[#E4E2DD] bg-white px-2 py-1 font-mono uppercase tracking-[0.08em]">
-                {entry.stage}
-              </span>
+              {entry.stage !== entry.mode ? (
+                <span className="rounded border border-[#E4E2DD] bg-white px-2 py-1 font-mono uppercase tracking-[0.08em]">
+                  {entry.stage}
+                </span>
+              ) : null}
               {entry.ranked ? (
                 <span className="rounded border border-[#E4E2DD] bg-white px-2 py-1 font-mono uppercase tracking-[0.08em]">
                   leaderboard rank #{entry.rank}
