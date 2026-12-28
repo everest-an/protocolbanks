@@ -21,6 +21,7 @@ the control plane for agent commerce. Start here and follow the links.
 | [Pairs and lead-lag](pairs-leadlag-research.md) | BTC/ETH/SOL pair spreads and BTC→alt lead-lag; negative on Hyperliquid 1h |
 | [Model competition](model-competition.md) | Paper-only multi-agent/multi-model seats, leaderboard (BTC benchmark, excess-return ranking) and promotion gates |
 | [Strategy principles](strategy-principles.md) | The non-negotiable quant/research rules behind the competition, validation gates and external reporting |
+| [Strategy performance & leaderboard](strategy-performance.md) | Unified performance engine, public leaderboard API, and branded CSV/PDF exports |
 | [Capacity curve](capacity-curve.md) | Linear market-impact capacity study across real capital sizes; `capacityUsd` gate |
 | [Trader Watch](trader-watch.md) | Public Hyperliquid address tracking, style inference, hypotheses and the no-copy-trading limits |
 | [Escrow Design](ESCROW_DESIGN.md) | Design-only: contract escrow, roles, interface and legal limits |
