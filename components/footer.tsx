@@ -100,6 +100,15 @@ export function Footer() {
               </li>
               <li>
                 <Link
+                  href="/leaderboard"
+                  className="flex items-center gap-2 hover:text-foreground transition-colors active:text-foreground"
+                >
+                  <TrendingUp className="w-3 h-3 sm:w-4 sm:h-4 shrink-0" />
+                  <span className="truncate">Strategy Leaderboard</span>
+                </Link>
+              </li>
+              <li>
+                <Link
                   href="/live-track-record"
                   className="flex items-center gap-2 hover:text-foreground transition-colors active:text-foreground"
                 >

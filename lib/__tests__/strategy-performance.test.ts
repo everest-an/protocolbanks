@@ -45,6 +45,9 @@ function makeEntry(overrides: Partial<StrategyLeaderboardEntry> & { name: string
     rank: null,
     ranked: false,
     unrankedReason: null,
+    definitionId: null,
+    definitionSlug: null,
+    profileUrl: null,
     candidateId: "cand-1",
     candidateName: "Momentum v1",
     deploymentId: "dep-1",
@@ -259,7 +262,13 @@ describe("leaderboard exports", () => {
   function sampleReport(): StrategyLeaderboard {
     const entries = rankLeaderboardEntries(
       [
-        makeEntry({ name: "Momentum, One", proposalSource: "rules" }),
+        makeEntry({
+          name: "Momentum, One",
+          proposalSource: "rules",
+          definitionId: "def-1",
+          definitionSlug: "momentum-one",
+          profileUrl: `${BRAND_WEBSITE}/strategy/momentum-one`,
+        }),
         makeEntry({ name: "Fallback Seat", proposalSource: "fallback" }),
       ],
       "score",
@@ -295,6 +304,8 @@ describe("leaderboard exports", () => {
     expect(csv).toContain(`Logo,${BRAND_LOGO_URL}`)
     expect(csv).toContain("Methodology")
     expect(csv).toContain('"Momentum, One"')
+    expect(csv).toContain(`${BRAND_WEBSITE}/strategy/momentum-one`)
+    expect(csv).toContain("Profile URL")
     expect(csv).toContain(leaderboardFilename(report, "csv"))
     expect(leaderboardFilename(report, "csv")).toBe("protocolbanks-strategy-leaderboard-30d-2026-12-28.csv")
   })

@@ -47,6 +47,7 @@ import {
 import { TraderWatch } from "@/components/trader-watch"
 import { RegimePanel } from "@/components/regime-panel"
 import { CompetitionPanel } from "@/components/competition-panel"
+import { StrategyDefinitionsPanel } from "@/components/strategy-definitions-panel"
 import {
   Select,
   SelectContent,
@@ -644,6 +645,8 @@ export default function StrategyLabPage() {
           )}
         </GlassCardContent>
       </GlassCard>
+
+      {address ? <StrategyDefinitionsPanel address={address} /> : null}
 
       <CompetitionPanel />
 

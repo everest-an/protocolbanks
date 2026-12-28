@@ -2529,6 +2529,41 @@ model StrategyDeployment {
   @@map("strategy_deployments")
 }
 
+/// First-class strategy identity owned by a wallet or the platform. Holds the
+/// public metadata and parameter set; visibility controls whether the profile
+/// is private, unlisted (direct link only) or public. A fork copies this row
+/// into another wallet's workspace — it never deploys or places orders.
+model StrategyDefinition {
+  id                  String    @id @default(uuid())
+  slug                String    @unique
+  owner_address       String
+  name                String
+  summary             String?
+  thesis              String?
+  family              String
+  params              Json
+  tags                String[]  @default([])
+  source              String    @default("manual") // manual | competition | fork
+  visibility          String    @default("private") // private | unlisted | public
+  status              String    @default("active") // active | archived
+  version             Int       @default(1)
+  forked_from_id      String?
+  /// Set when this definition represents a competition seat. Unique so a seat
+  /// maps to at most one definition; null for standalone definitions/forks.
+  competition_seat_id String?   @unique
+  published_at        DateTime?
+  created_at          DateTime  @default(now())
+  updated_at          DateTime  @updatedAt
+
+  forkedFrom StrategyDefinition?  @relation("StrategyDefinitionFork", fields: [forked_from_id], references: [id], onDelete: SetNull)
+  forks      StrategyDefinition[] @relation("StrategyDefinitionFork")
+
+  @@index([owner_address, status])
+  @@index([visibility, status])
+  @@index([family])
+  @@index([forked_from_id])
+  @@map("strategy_definitions")
+}
 
 /// Product analytics for the acquisition funnel: one row per event, written by
 /// lib/analytics/events.ts. The wallet is only attached when the request is
