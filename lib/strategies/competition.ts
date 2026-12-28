@@ -13,6 +13,8 @@ import {
   type StrategyFeePolicy,
 } from "./strategy-fees"
 import { HyperliquidClient } from "@/lib/trading/hyperliquid"
+import { ensureDefinitionForSeat, syncDefinitionFromSeat } from "./definitions"
+import { normalizeStrategyParams } from "./params"
 
 const OPENROUTER_SEATS: Array<{ slug: string; model: string }> = [
   { slug: "nemotron-super", model: "nvidia/nemotron-3.5-super-vl:free" },
@@ -203,57 +205,19 @@ function normalizeProposal(input: unknown): {
     return null
   }
 
-  const lookback = Math.round(clamp(finite(raw.lookback, 24), 6, 96))
-  const takeProfitPct = clamp(finite(raw.takeProfitPct, 0.03), 0.01, 0.05)
-  const stopLossPct = clamp(finite(raw.stopLossPct, 0.02), 0.01, 0.03)
+  // Parameter bounds live in lib/strategies/params.ts so definitions, seats
+  // and the paper runtime all validate the same ranges.
+  const params = normalizeStrategyParams(family, raw)
+  if (!params) return null
   const rationale =
     typeof raw.rationale === "string" ? raw.rationale.trim().slice(0, 600) : ""
   const hypothesis =
     typeof raw.hypothesis === "string" ? raw.hypothesis.trim().slice(0, 300) : ""
   const confidence = clamp(finite(raw.confidence, 0.5), 0, 1)
 
-  if (family === "funding_carry") {
-    const entry = clamp(finite(raw.entry, 0.00001), 0.000005, 0.00005)
-    return {
-      family,
-      params: {
-        lookback,
-        entry,
-        exit: entry * 0.5,
-        takeProfitPct,
-        stopLossPct,
-      },
-      rationale,
-      hypothesis,
-      confidence,
-    }
-  }
-
-  if (family === "mean_reversion") {
-    const entry = clamp(finite(raw.entry, 1.5), 0.8, 2.5)
-    const exit = clamp(finite(raw.exit, 0.3), 0.1, 0.5)
-    return {
-      family,
-      params: { lookback, entry, exit, takeProfitPct, stopLossPct },
-      rationale,
-      hypothesis,
-      confidence,
-    }
-  }
-
-  const entry = clamp(finite(raw.entry, 0.8), 0.3, 1.5)
-  const exit = clamp(finite(raw.exit, 0.2), 0.1, 0.5)
-  const fundingWeight = clamp(finite(raw.fundingWeight, 0), 0, 0.6)
   return {
-    family: "momentum",
-    params: {
-      lookback,
-      entry,
-      exit,
-      fundingWeight,
-      takeProfitPct,
-      stopLossPct,
-    },
+    family,
+    params,
     rationale,
     hypothesis,
     confidence,
@@ -465,7 +429,7 @@ async function createSeat(
   const wallet = competitionWallet(scope, spec.slug)
   const resources = await ensureSeatResources(spec, proposal, scope)
 
-  await prisma.strategyCompetitionSeat.create({
+  const seat = await prisma.strategyCompetitionSeat.create({
     data: {
       owner_address: scope,
       name: spec.slug,
@@ -485,6 +449,11 @@ async function createSeat(
       last_proposed_at: new Date(),
     },
   })
+  try {
+    await ensureDefinitionForSeat(seat)
+  } catch (error) {
+    console.warn(`[competition] could not create definition for ${seat.name}:`, error)
+  }
 }
 
 export async function ensureCompetitionSeats(owner = "platform"): Promise<boolean> {
@@ -508,8 +477,14 @@ export async function ensureCompetitionSeats(owner = "platform"): Promise<boolea
   }
 
   // Repair active seats whose candidate/account/deployment was partially
-  // removed (e.g. a failed reset) without calling the models again.
+  // removed (e.g. a failed reset) without calling the models again. Also heal
+  // missing strategy definitions so every seat keeps a profile page.
   for (const seat of existing) {
+    try {
+      await ensureDefinitionForSeat(seat)
+    } catch (error) {
+      console.warn(`[competition] definition heal skipped for ${seat.name}:`, error)
+    }
     if (seat.status !== "active") continue
     const spec: CompetitionSeatSpec =
       specs.find((item) => item.slug === seat.name) ?? {
@@ -615,6 +590,16 @@ export async function reproposeStaleSeats(owner = "platform", now = Date.now()):
         params: params as unknown as Prisma.InputJsonValue,
       },
     })
+    try {
+      await syncDefinitionFromSeat(seat.id, {
+        family: proposal.family,
+        params: proposal.params as unknown as Record<string, unknown>,
+        rationale: proposal.rationale,
+        hypothesis: proposal.hypothesis,
+      })
+    } catch (error) {
+      console.warn(`[competition] definition update skipped for ${seat.name}:`, error)
+    }
     const { invalidateAgentForWallet } = await import("@/lib/trading/agent")
     invalidateAgentForWallet(seat.wallet_address)
     updated += 1

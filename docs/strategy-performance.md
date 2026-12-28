@@ -56,7 +56,8 @@ labelled on each entry. Past performance is not a guarantee of future results.
 - Public, read-only, server-computed. No wallet addresses are returned.
 - P0 scope: active/paused **platform competition seats** (`owner_address = "platform"`).
   User-owned deployments and public visibility controls come with the
-  `StrategyDefinition` / Marketplace phase.
+  `StrategyDefinition` phase — see [strategy-definitions.md](strategy-definitions.md)
+  for profiles, visibility, forks and per-strategy reports.
 - Eligible for ranking: `proposalSource !== "fallback"` and at least 5 closed
   trades in the selected window and a non-null score. Ineligible entries are
   returned after ranked entries with an `unrankedReason`.

@@ -32,6 +32,9 @@ export interface StrategyLeaderboardEntry {
   ranked: boolean
   unrankedReason: string | null
   name: string
+  definitionId: string | null
+  definitionSlug: string | null
+  profileUrl: string | null
   candidateId: string
   candidateName: string | null
   deploymentId: string
@@ -182,7 +185,7 @@ export async function getStrategyLeaderboard(
     }
   }
 
-  const [deployments, accounts, trades] = await Promise.all([
+  const [deployments, accounts, trades, definitions] = await Promise.all([
     prisma.strategyDeployment.findMany({
       where: { id: { in: deploymentIds } },
       include: {
@@ -206,9 +209,22 @@ export async function getStrategyLeaderboard(
         closed_at: true,
       },
     }),
+    prisma.strategyDefinition.findMany({
+      where: {
+        competition_seat_id: { in: seats.map((seat) => seat.id) },
+        visibility: { in: ["public", "unlisted"] },
+        status: "active",
+      },
+      select: { id: true, slug: true, competition_seat_id: true },
+    }),
   ])
 
   const deploymentMap = new Map(deployments.map((deployment) => [deployment.id, deployment]))
+  const definitionBySeat = new Map(
+    definitions
+      .filter((definition) => definition.competition_seat_id)
+      .map((definition) => [definition.competition_seat_id as string, definition]),
+  )
   const accountMap = new Map(accounts.map((account) => [account.wallet_address, account]))
   const tradesByDeployment = new Map<string, typeof trades>()
   for (const trade of trades) {
@@ -245,12 +261,16 @@ export async function getStrategyLeaderboard(
     })
     const stage = deployment?.stage ?? "paper"
     const metrics = windows[query.window]
+    const definition = definitionBySeat.get(seat.id)
     return {
       id: seat.id,
       rank: null,
       ranked: false,
       unrankedReason: null,
       name: seat.name,
+      definitionId: definition?.id ?? null,
+      definitionSlug: definition?.slug ?? null,
+      profileUrl: definition ? `${BRAND_WEBSITE}/strategy/${definition.slug}` : null,
       candidateId: seat.candidate_id,
       candidateName: deployment?.candidate?.name ?? null,
       deploymentId: seat.deployment_id,
@@ -332,6 +352,7 @@ export function leaderboardToCsv(report: StrategyLeaderboard): string {
       "Window Start",
       "Window End",
       "Unranked Reason",
+      "Profile URL",
     ],
   ]
   for (const entry of report.entries) {
@@ -364,6 +385,7 @@ export function leaderboardToCsv(report: StrategyLeaderboard): string {
       m.windowStart ?? "",
       m.windowEnd,
       entry.unrankedReason ?? "",
+      entry.profileUrl ?? "",
     ])
   }
   rows.push([])
