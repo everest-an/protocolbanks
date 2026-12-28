@@ -1,8 +1,26 @@
 import { NextResponse } from "next/server"
-import { getPublicStrategyProfile } from "@/lib/strategies/profile"
+import { getPublicStrategyProfile, isPublicStrategySlug } from "@/lib/strategies/profile"
 
 export const dynamic = "force-dynamic"
 export const maxDuration = 30
+
+/**
+ * HEAD /api/strategies/public/[slug] — lightweight visibility probe used by the
+ * middleware to return a real 404 for missing/private/archived profiles.
+ */
+export async function HEAD(_request: Request, { params }: { params: Promise<{ slug: string }> }) {
+  const { slug } = await params
+  try {
+    const visible = await isPublicStrategySlug(slug)
+    return new NextResponse(null, {
+      status: visible ? 200 : 404,
+      headers: { "Cache-Control": "no-store" },
+    })
+  } catch (error) {
+    console.error("[strategies/public] HEAD failed:", error)
+    return new NextResponse(null, { status: 503, headers: { "Cache-Control": "no-store" } })
+  }
+}
 
 /**
  * GET /api/strategies/public/[slug]?window=30d

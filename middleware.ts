@@ -57,7 +57,38 @@ function checkRateLimit(ip: string, limit: number, windowMs: number): boolean {
 // Paths that require additional security checks
 const protectedApiPaths = ["/api/verify-payment", "/api/audit-log", "/api/transactions"]
 
-export function middleware(request: NextRequest) {
+const STRATEGY_NOT_FOUND_HTML = `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta name="robots" content="noindex"/>
+<meta name="viewport" content="width=device-width, initial-scale=1"/>
+<title>Strategy not found — ProtocolBANKS</title>
+</head>
+<body style="margin:0;background:#F7F6F3;color:#111111;font-family:system-ui,-apple-system,Segoe UI,sans-serif;display:grid;min-height:100vh;place-items:center;padding:24px">
+<main style="max-width:540px;text-align:center">
+<p style="font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11px;letter-spacing:.08em;color:#6F6B64">[ 404 · strategy not found ]</p>
+<h1 style="font-size:32px;line-height:1.08;margin:16px 0 0;letter-spacing:-.01em">This strategy is not public.</h1>
+<p style="color:#6F6B64;line-height:1.6;margin:16px 0 24px">It may be private, archived or the link may be wrong. Browse the public leaderboard to see active strategies, or open Strategy Lab to manage your own definitions.</p>
+<a href="/leaderboard" style="display:inline-block;background:#111111;color:#F7F6F3;text-decoration:none;padding:12px 20px;border-radius:6px;font-size:14px;font-weight:500">Open strategy leaderboard</a>
+<p style="margin-top:22px;font-size:12px;color:#6F6B64">ProtocolBANKS · protocolbanks.com</p>
+</main>
+</body>
+</html>`
+
+function strategyNotFoundResponse(): NextResponse {
+  return new NextResponse(STRATEGY_NOT_FOUND_HTML, {
+    status: 404,
+    headers: {
+      ...securityHeaders,
+      "Content-Type": "text/html; charset=utf-8",
+      "Cache-Control": "no-store",
+      "X-Robots-Tag": "noindex",
+    },
+  })
+}
+
+export async function middleware(request: NextRequest) {
   const requestHeaders = new Headers(request.headers)
 
   if (request.nextUrl.pathname.startsWith("/api/")) {
@@ -145,6 +176,29 @@ export function middleware(request: NextRequest) {
     const slug = path.replace(/^\/(zh\/)?docs\/?/, "").split("/")[0]
     if (slug && !["quickstart", "concepts", "api", "security"].includes(slug)) {
       return new NextResponse("Not found", { status: 404 })
+    }
+  }
+
+  // Missing, private or archived strategy profiles must 404 at the router for
+  // the same streaming reason: probe the lightweight HEAD endpoint and return
+  // a real 404 page instead of a streamed 200 not-found state.
+  const strategyProfileMatch = path.match(/^\/strategy\/([^/]+)\/?$/)
+  if (strategyProfileMatch) {
+    let slug = ""
+    try {
+      slug = decodeURIComponent(strategyProfileMatch[1])
+    } catch {
+      slug = ""
+    }
+    if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug) || slug.length > 80) {
+      return strategyNotFoundResponse()
+    }
+    try {
+      const probeUrl = new URL(`/api/strategies/public/${encodeURIComponent(slug)}`, request.url)
+      const probe = await fetch(probeUrl, { method: "HEAD", cache: "no-store" })
+      if (probe.status === 404) return strategyNotFoundResponse()
+    } catch {
+      // Fall through to the page, which renders its own not-found state.
     }
   }
 
