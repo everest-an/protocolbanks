@@ -111,7 +111,7 @@ export async function POST(request: NextRequest): Promise<NextResponse<X402Verif
     let claimed: boolean
     try {
       claimed = await prisma.$transaction(async (tx) => {
-        await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${`x402-verify:${txHash.toLowerCase()}`})::bigint)`
+        await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${`x402-verify:${txHash.toLowerCase()}`})::bigint)::text`
         const replayed = await tx.x402Authorization.findFirst({
           where: { tx_hash: txHash, status: "completed", NOT: { id: auth.id } },
         })

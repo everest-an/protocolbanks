@@ -59,7 +59,7 @@ export async function reserveAgentSpend(input: {
   const { scopedTransaction } = await import("@/lib/prisma")
 
   return scopedTransaction(async (tx) => {
-    await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${lockKey})::bigint)`
+    await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${lockKey})::bigint)::text`
     const rows = await tx.usageEvent.findMany({
       where: {
         wallet,
