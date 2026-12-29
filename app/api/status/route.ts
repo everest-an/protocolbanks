@@ -15,12 +15,16 @@ const healthMonitor = new HealthMonitorService();
 export async function GET() {
   try {
     const status = await healthMonitor.detailedHealth();
+    const components = Array.isArray(status.components)
+      ? status.components.filter((component) => component.status !== 'unknown')
+      : [];
+    const publicStatus = { ...status, components };
     
     const httpStatus = status.status === 'healthy' ? 200 
       : status.status === 'degraded' ? 200 
       : 503;
     
-    return NextResponse.json(status, { status: httpStatus });
+    return NextResponse.json(publicStatus, { status: httpStatus });
   } catch (error: any) {
     console.error('[Status] Check error:', error);
     return NextResponse.json(
