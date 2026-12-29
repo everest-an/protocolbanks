@@ -26,3 +26,19 @@
 - 全停本机 next dev；干净 worktree（/tmp/r7-build @ 2ce54ce1，无 .env.local）`pnpm install --frozen-lockfile && pnpm build` → **复现失败**：`Failed to collect page data for /api/tradefi/v1/signals`（exit 1）。
 - 根因：`follows.ts pool()` 在 DATABASE_URL 缺失时抛 `DATABASE_UNAVAILABLE`，而 signals/strategies 等 4 条路由在**模块顶层** `new *Store(pool())`——构建期 page-data 收集导入路由模块即抛。集成树此前不炸只是因为 .env.local 恰好存在：属环境敏感的真实缺陷（构建产物不完整即 /_document PageNotFoundError 一类症状的同类根因）。
 - 修复：四处 store 构造移入 handler（pool() 全局缓存，每请求构造零成本）。同 worktree 重建 → **exit=0**，路由表完整输出。jest tradefi 92 绿 + P7 集成 4/4 复验后随帧推送。
+
+## 6. 种子单位错位影响面评估（Astra 提示，逐项口径核对）
+
+背景：R1 种子曾把 `tradefi_budget.accounts.cash` 写成整数单位（1000000000），代码层按十进制 USDT `parseUnits(cash,6)` 解析；2ee242f0 修正。
+
+**未受影响（口径独立于 tradefi_budget.cash）：**
+- API.md 固定样本 1009.958000/989.962000/费用 0.020000/0.022000——paper_ledger/paper_sim 口径（USDT 1e-6 整数），与预算层无交集；
+- R2 分账 12600/6300/23100 与 12600/29400——paper_sim.journal fee_revenue；
+- R3 风控 equity 939.98、H1 余额 1000000000→999964176、netPnl −0.035824——paper_ledger.accounts；lossLimitHit 用的 follows.budget 本就是十进制，正确；
+- reservedCash 全部历史值（follows.budget 求和，十进制正确）；释放标记法（released_budget）逻辑与单位无关；
+- 帧 1–8b 与 I1B 全部证据——并行会话自建种子用的是正确十进制口径（frame4/5 证据 availableCash=0.000000 精确为证），不受我 R1 种子影响。
+
+**受影响（限我种子窗口的容器：R1 登录验证、Bug-A/B 红绿轮、R6 之前的 confirm 闸行为）：**
+1. availableCash 显示值虚胀 1000 倍：R1 登录实测显示 1000000000.000000（应为 1000.000000）；Bug-A 红轮 999999000.000000（应 0.000000）；Bug-A 绿轮显示 1000000000.000000（应 1000.000000，语义「1000 USDT 恢复」正确）。这些值只出现在会话回报与 6829e6e7 commit message，**仓库内证据 .md 文件无任何错值**（grep 999999000/1000000000.000000 零命中）。
+2. 额度闸失效：受影响容器内 reserve()/preview 的 BUDGET_EXCEEDED 不可能触发（available 虚胀恒过闸）——即 Bug-A 绿轮「confirm#2 复用成功」不能独立证明释放路径（错种子下恒过）。已在 2ee242f0 修正后全链重证：availableCash=1000.000000 精确、confirm#2 复用 201、confirm#3（未释放满额）preview 422 BUDGET_EXCEEDED、保留仓位/净盈亏口径不变。
+3. 波及面结论：无任何入库证据文件或 API.md 合同数字需改写；修正后复验以 2ee242f0 的 R6 轮为准，Astra 拉该分支即可复算。
