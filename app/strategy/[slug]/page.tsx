@@ -179,7 +179,8 @@ export default async function StrategyProfilePage({
             </h1>
             <p className="mt-4 font-mono text-[11px] text-[#6F6B64]">
               owner {def.ownerLabel} · updated {fmtDate(def.updatedAt)} · {def.forks} fork
-              {def.forks === 1 ? "" : "s"}
+              {def.forks === 1 ? "" : "s"} · {def.revisionCount} revision
+              {def.revisionCount === 1 ? "" : "s"}
             </p>
             {def.summary ? (
               <p className="mt-5 max-w-[66ch] text-base leading-relaxed text-[#6F6B64] sm:text-lg">

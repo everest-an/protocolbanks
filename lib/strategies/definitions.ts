@@ -441,6 +441,88 @@ export async function listStrategyDefinitionRevisions(
 }
 
 /**
+ * Restore an earlier revision as a NEW version (append-only history). Existing
+ * deployments keep the version they started with; restoring v1 while on v3
+ * creates v4 with v1's content. Restoring the current version is a no-op.
+ */
+export async function restoreStrategyDefinitionRevision(
+  idOrSlug: string,
+  ownerAddress: string,
+  version: number,
+): Promise<StrategyDefinitionView> {
+  const owner = ownerAddress.toLowerCase()
+  const definition = await prisma.strategyDefinition.findFirst({
+    where: { OR: [{ id: idOrSlug }, { slug: idOrSlug }] },
+    include: VIEW_INCLUDE,
+  })
+  if (!definition) throw new StrategyDefinitionError("not_found", "Strategy definition not found")
+  if (!canEditDefinition(definition, owner)) {
+    throw new StrategyDefinitionError("forbidden", "Only the owner can restore this strategy")
+  }
+  if (!Number.isInteger(version) || version < 1) {
+    throw new StrategyDefinitionError("invalid", "version must be a positive integer")
+  }
+  if (version === definition.version) return toStrategyDefinitionView(definition, owner)
+
+  const revision = await prisma.strategyDefinitionRevision.findUnique({
+    where: { definition_id_version: { definition_id: definition.id, version } },
+  })
+  if (!revision) throw new StrategyDefinitionError("not_found", "Strategy revision not found")
+
+  const normalized = normalizeStrategyParams(revision.family, revision.params)
+  const nextFamily = normalized ? revision.family : definition.family
+  const nextParams = normalized ?? asParamsObject(revision.params)
+  const nextTags = revision.tags ?? []
+  const changed = definitionContentChanged(
+    {
+      name: definition.name,
+      summary: definition.summary,
+      thesis: definition.thesis,
+      family: definition.family,
+      params: definition.params,
+      tags: definition.tags ?? [],
+    },
+    {
+      name: revision.name,
+      summary: revision.summary,
+      thesis: revision.thesis,
+      family: nextFamily,
+      params: nextParams,
+      tags: nextTags,
+    },
+  )
+  if (!changed) return toStrategyDefinitionView(definition, owner)
+
+  const nextVersion = definition.version + 1
+  const updated = await prisma.strategyDefinition.update({
+    where: { id: definition.id },
+    data: {
+      name: revision.name,
+      summary: revision.summary,
+      thesis: revision.thesis,
+      family: nextFamily,
+      params: nextParams as unknown as Prisma.InputJsonValue,
+      tags: nextTags,
+      version: nextVersion,
+      revisions: {
+        create: {
+          version: nextVersion,
+          name: revision.name,
+          summary: revision.summary,
+          thesis: revision.thesis,
+          family: nextFamily,
+          params: nextParams as unknown as Prisma.InputJsonValue,
+          tags: nextTags,
+          changed_by: owner,
+        },
+      },
+    },
+    include: VIEW_INCLUDE,
+  })
+  return toStrategyDefinitionView(updated, owner)
+}
+
+/**
  * Fork a public, active definition into the caller's workspace. The copy is
  * private, at version 1 and has no deployment — the caller decides later
  * whether to publish, edit or paper-deploy it.
