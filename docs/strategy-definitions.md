@@ -181,6 +181,43 @@ CSV `Profile URL` column.
      Proposals, Agent API, MCP Server, Card
   4. **Finance & Account** — Finance, Analytics, Wallet, Settings
 
+## P3 additions — discovery filters & revision restore
+
+### Strategy directory discovery
+
+- `/strategy` now has server-rendered **search** (`q` matches name, summary
+  or thesis, case-insensitive, max 80 chars), **family** filter
+  (`momentum | mean_reversion | funding_carry`) and **sort**
+  (`recent` default, `performance` by risk-adjusted score / ROI with
+  undeployed definitions last, `forks`, `name`).
+- Window tabs preserve active filters; filtered empty states offer a clear
+  action; counts show `shown of total public strategies`.
+- `GET /api/strategies/public` accepts the same `window`, `q`, `family`,
+  `sort`, `limit` params and returns `{ q, family, sort, total, items, ... }`.
+- Only `public`, active, non-platform definitions remain listable; private and
+  unlisted definitions are never matched by search/filter/sort.
+
+### Version history & restore
+
+- `POST /api/strategies/definitions/[id]/restore` (owner-only, SIWE) with
+  `{ version }` restores an earlier content revision as a **new version**
+  (`nextVersion = current + 1`, append-only revision row). Restoring an older
+  version never rewrites history; restoring the current version is a no-op.
+  Existing deployments keep their recorded `definition_version`.
+- Strategy Lab's "My strategy definitions" panel has a **History** button that
+  opens the revision list (version, timestamp, family, params) with a
+  **Restore** action for older revisions.
+- Public profile header now also shows the definition's revision count.
+- Tests: `lib/__tests__/strategy-directory.test.ts` covers directory query
+  parsing/clamping and all four sort modes.
+
+## Explicit non-goals for P3
+
+- No restoring a deployment to an older definition version from this UI; the
+  owner deploys the restored version explicitly via "Deploy to paper".
+- No public editing/restore; revision history remains owner-only.
+- No marketplace fees, token mechanics, copy trading or real-money execution.
+
 ## Explicit non-goals for P2
 
 - No real-money/live execution from definitions or forks, no automatic

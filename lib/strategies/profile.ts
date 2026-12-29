@@ -1,3 +1,4 @@
+import type { Prisma } from "@prisma/client"
 import { prisma } from "@/lib/prisma"
 import { toStrategyDefinitionView, type StrategyDefinitionView } from "./definitions"
 import {
@@ -40,10 +41,87 @@ export interface PublicStrategyDirectoryItem {
   entry: StrategyLeaderboardEntry | null
 }
 
+export const DIRECTORY_SORTS = ["recent", "performance", "forks", "name"] as const
+export type DirectorySort = (typeof DIRECTORY_SORTS)[number]
+
+export const DIRECTORY_FAMILIES = ["momentum", "mean_reversion", "funding_carry"] as const
+export type DirectoryFamily = (typeof DIRECTORY_FAMILIES)[number]
+
 export interface PublicStrategyDirectory {
   generatedAt: string
   window: PerformanceWindow
+  q: string
+  family: DirectoryFamily | null
+  sort: DirectorySort
+  total: number
   items: PublicStrategyDirectoryItem[]
+}
+
+export interface DirectoryQueryInput {
+  window?: string | null
+  q?: string | null
+  family?: string | null
+  sort?: string | null
+  limit?: number | string | null
+}
+
+export function parseDirectoryQuery(input: DirectoryQueryInput = {}): {
+  window: PerformanceWindow
+  q: string
+  family: DirectoryFamily | null
+  sort: DirectorySort
+  limit: number
+} {
+  const window: PerformanceWindow = isPerformanceWindow(input.window) ? input.window : "30d"
+  const q = typeof input.q === "string" ? input.q.trim().slice(0, 80) : ""
+  const family = (DIRECTORY_FAMILIES as readonly string[]).includes(input.family ?? "")
+    ? (input.family as DirectoryFamily)
+    : null
+  const sort = (DIRECTORY_SORTS as readonly string[]).includes(input.sort ?? "")
+    ? (input.sort as DirectorySort)
+    : "recent"
+  const rawLimit =
+    input.limit === null || input.limit === undefined || input.limit === ""
+      ? Number.NaN
+      : Number(input.limit)
+  const limit = Number.isFinite(rawLimit) ? Math.min(60, Math.max(1, Math.round(rawLimit))) : 48
+  return { window, q, family, sort, limit }
+}
+
+/** Pure ordering used by the directory page and API. Items without performance go last. */
+export function sortPublicDirectoryItems(
+  items: PublicStrategyDirectoryItem[],
+  sort: DirectorySort,
+): PublicStrategyDirectoryItem[] {
+  const list = [...items]
+  switch (sort) {
+    case "name":
+      return list.sort((a, b) => a.definition.name.localeCompare(b.definition.name))
+    case "forks":
+      return list.sort(
+        (a, b) =>
+          b.definition.forks - a.definition.forks ||
+          b.definition.revisionCount - a.definition.revisionCount ||
+          a.definition.name.localeCompare(b.definition.name),
+      )
+    case "performance":
+      return list.sort((a, b) => {
+        const aScore = a.entry?.metrics.riskAdjustedScore ?? null
+        const bScore = b.entry?.metrics.riskAdjustedScore ?? null
+        if (aScore === null && bScore === null) {
+          return b.definition.updatedAt.localeCompare(a.definition.updatedAt)
+        }
+        if (aScore === null) return 1
+        if (bScore === null) return -1
+        if (bScore !== aScore) return bScore - aScore
+        const aRoi = a.entry?.metrics.roiPct ?? -Infinity
+        const bRoi = b.entry?.metrics.roiPct ?? -Infinity
+        if (bRoi !== aRoi) return bRoi - aRoi
+        return b.definition.updatedAt.localeCompare(a.definition.updatedAt)
+      })
+    default:
+      return list.sort((a, b) => b.definition.updatedAt.localeCompare(a.definition.updatedAt))
+  }
 }
 
 interface OwnerDefinitionInput {
@@ -281,24 +359,37 @@ export async function getPublicStrategyProfile(
  * one exists; private/unlisted definitions are never listed.
  */
 export async function listPublicStrategyDirectory(
-  options: { window?: string | null; limit?: number | string | null; now?: Date } = {},
+  options: DirectoryQueryInput & { now?: Date } = {},
 ): Promise<PublicStrategyDirectory> {
   const now = options.now ?? new Date()
-  const window: PerformanceWindow = isPerformanceWindow(options.window) ? options.window : "30d"
-  const rawLimit =
-    options.limit === null || options.limit === undefined || options.limit === ""
-      ? Number.NaN
-      : Number(options.limit)
-  const limit = Number.isFinite(rawLimit) ? Math.min(60, Math.max(1, Math.round(rawLimit))) : 48
-  const rows = await prisma.strategyDefinition.findMany({
-    where: { visibility: "public", status: "active", owner_address: { not: "platform" } },
-    orderBy: { updated_at: "desc" },
-    take: limit,
-    include: {
-      forkedFrom: { select: { id: true, slug: true, name: true } },
-      _count: { select: { forks: true, revisions: true } },
-    },
-  })
+  const query = parseDirectoryQuery(options)
+  const where: Prisma.StrategyDefinitionWhereInput = {
+    visibility: "public",
+    status: "active",
+    owner_address: { not: "platform" },
+    ...(query.family ? { family: query.family } : {}),
+    ...(query.q
+      ? {
+          OR: [
+            { name: { contains: query.q, mode: "insensitive" } },
+            { summary: { contains: query.q, mode: "insensitive" } },
+            { thesis: { contains: query.q, mode: "insensitive" } },
+          ],
+        }
+      : {}),
+  }
+  const [rows, total] = await Promise.all([
+    prisma.strategyDefinition.findMany({
+      where,
+      orderBy: { updated_at: "desc" },
+      take: 200,
+      include: {
+        forkedFrom: { select: { id: true, slug: true, name: true } },
+        _count: { select: { forks: true, revisions: true } },
+      },
+    }),
+    prisma.strategyDefinition.count({ where }),
+  ])
   const entries = await buildOwnerDeploymentEntries(
     rows.map((row) => ({
       id: row.id,
@@ -310,16 +401,24 @@ export async function listPublicStrategyDirectory(
       family: row.family,
       version: row.version,
     })),
-    window,
+    query.window,
     now,
   )
-  return {
-    generatedAt: now.toISOString(),
-    window,
-    items: rows.map((row) => ({
+  const items = sortPublicDirectoryItems(
+    rows.map((row) => ({
       definition: toStrategyDefinitionView(row, null),
       entry: entries.get(row.id) ?? null,
     })),
+    query.sort,
+  ).slice(0, query.limit)
+  return {
+    generatedAt: now.toISOString(),
+    window: query.window,
+    q: query.q,
+    family: query.family,
+    sort: query.sort,
+    total,
+    items,
   }
 }
 

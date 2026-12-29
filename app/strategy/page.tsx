@@ -2,7 +2,15 @@ import type { Metadata } from "next"
 import Link from "next/link"
 import { ArrowUpRight, FlaskConical, ShieldCheck } from "lucide-react"
 import { OG_IMAGE } from "@/lib/seo"
-import { listPublicStrategyDirectory, type PublicStrategyDirectory } from "@/lib/strategies/profile"
+import {
+  DIRECTORY_FAMILIES,
+  DIRECTORY_SORTS,
+  listPublicStrategyDirectory,
+  parseDirectoryQuery,
+  type DirectoryFamily,
+  type DirectorySort,
+  type PublicStrategyDirectory,
+} from "@/lib/strategies/profile"
 import { PERFORMANCE_WINDOWS, type PerformanceWindow } from "@/lib/strategies/performance"
 import { LEADERBOARD_DISCLAIMER } from "@/lib/strategies/leaderboard"
 import { PERFORMANCE_METHODOLOGY } from "@/lib/strategies/performance"
@@ -34,10 +42,38 @@ const WINDOW_LABELS: Record<PerformanceWindow, string> = {
   all: "ALL",
 }
 
+const FAMILY_LABELS: Record<DirectoryFamily, string> = {
+  momentum: "Momentum",
+  mean_reversion: "Mean reversion",
+  funding_carry: "Funding carry",
+}
+
+const SORT_LABELS: Record<DirectorySort, string> = {
+  recent: "Recently updated",
+  performance: "Performance (risk-adjusted)",
+  forks: "Most forked",
+  name: "Name A–Z",
+}
+
 type SearchParams = Promise<Record<string, string | string[] | undefined>>
 
 function first(value: string | string[] | undefined): string | undefined {
   return Array.isArray(value) ? value[0] : value
+}
+
+function directoryHref(params: {
+  window: PerformanceWindow
+  q: string
+  family: DirectoryFamily | null
+  sort: DirectorySort
+}): string {
+  const sp = new URLSearchParams()
+  if (params.window !== "30d") sp.set("window", params.window)
+  if (params.q) sp.set("q", params.q)
+  if (params.family) sp.set("family", params.family)
+  if (params.sort !== "recent") sp.set("sort", params.sort)
+  const query = sp.toString()
+  return query ? `/strategy?${query}` : "/strategy"
 }
 
 function fmtUsd(value: number): string {
@@ -69,21 +105,29 @@ export default async function StrategyDirectoryPage({
   searchParams: SearchParams
 }) {
   const raw = await searchParams
-  const windowParam = first(raw.window)
-  const window: PerformanceWindow = (PERFORMANCE_WINDOWS as readonly string[]).includes(
-    windowParam ?? "",
-  )
-    ? (windowParam as PerformanceWindow)
-    : "30d"
+  const query = parseDirectoryQuery({
+    window: first(raw.window),
+    q: first(raw.q),
+    family: first(raw.family),
+    sort: first(raw.sort),
+    limit: 60,
+  })
+  const window = query.window
+  const filtered = Boolean(query.q || query.family)
 
   let directory: PublicStrategyDirectory | null = null
   try {
-    directory = await listPublicStrategyDirectory({ window, limit: 60 })
+    directory = await listPublicStrategyDirectory(query)
   } catch (error) {
     console.error("[strategy-directory] failed to load:", error)
     directory = null
   }
   const items = directory?.items ?? []
+  const total = directory?.total ?? 0
+  const apiParams = new URLSearchParams({ window: query.window })
+  if (query.q) apiParams.set("q", query.q)
+  if (query.family) apiParams.set("family", query.family)
+  if (query.sort !== "recent") apiParams.set("sort", query.sort)
 
   return (
     <main className="min-h-screen bg-[#F7F6F3] text-[#111111]">
@@ -156,7 +200,89 @@ export default async function StrategyDirectoryPage({
           </section>
         ) : (
           <>
-            <section className="mt-8 flex flex-wrap items-center gap-2">
+            <form
+              action="/strategy"
+              method="get"
+              className="mt-8 rounded-xl border border-[#E4E2DD] bg-white p-4"
+            >
+              {query.window !== "30d" ? (
+                <input type="hidden" name="window" value={query.window} />
+              ) : null}
+              <div className="flex flex-wrap items-end gap-3">
+                <div className="min-w-[220px] flex-1">
+                  <label
+                    htmlFor="directory-q"
+                    className="block font-mono text-[10px] uppercase tracking-[0.12em] text-[#6F6B64]"
+                  >
+                    search
+                  </label>
+                  <input
+                    id="directory-q"
+                    name="q"
+                    defaultValue={query.q}
+                    placeholder="name, summary or thesis"
+                    className="mt-1.5 w-full rounded-md border border-[#E4E2DD] bg-[#F7F6F3] px-3 py-2 text-sm text-[#111111] outline-none focus:border-neutral-900"
+                  />
+                </div>
+                <div>
+                  <label
+                    htmlFor="directory-family"
+                    className="block font-mono text-[10px] uppercase tracking-[0.12em] text-[#6F6B64]"
+                  >
+                    family
+                  </label>
+                  <select
+                    id="directory-family"
+                    name="family"
+                    defaultValue={query.family ?? ""}
+                    className="mt-1.5 rounded-md border border-[#E4E2DD] bg-[#F7F6F3] px-3 py-2 text-sm text-[#111111] outline-none focus:border-neutral-900"
+                  >
+                    <option value="">All families</option>
+                    {DIRECTORY_FAMILIES.map((item) => (
+                      <option key={item} value={item}>
+                        {FAMILY_LABELS[item]}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label
+                    htmlFor="directory-sort"
+                    className="block font-mono text-[10px] uppercase tracking-[0.12em] text-[#6F6B64]"
+                  >
+                    sort
+                  </label>
+                  <select
+                    id="directory-sort"
+                    name="sort"
+                    defaultValue={query.sort}
+                    className="mt-1.5 rounded-md border border-[#E4E2DD] bg-[#F7F6F3] px-3 py-2 text-sm text-[#111111] outline-none focus:border-neutral-900"
+                  >
+                    {DIRECTORY_SORTS.map((item) => (
+                      <option key={item} value={item}>
+                        {SORT_LABELS[item]}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <button
+                  type="submit"
+                  className="rounded-md bg-neutral-900 px-4 py-2 text-sm font-medium text-neutral-50 transition hover:bg-neutral-800"
+                >
+                  Apply
+                </button>
+                {filtered || query.sort !== "recent" || query.window !== "30d" ? (
+                  <Link
+                    href="/strategy"
+                    className="pb-2 text-xs text-[#6F6B64] underline underline-offset-4 hover:text-[#111111]"
+                  >
+                    Reset
+                  </Link>
+                ) : null}
+              </div>
+            </form>
+
+            <section className="mt-5 flex flex-wrap items-center gap-2">
               <span className="mr-1 font-mono text-[10px] uppercase tracking-[0.12em] text-[#6F6B64]">
                 performance window
               </span>
@@ -165,7 +291,12 @@ export default async function StrategyDirectoryPage({
                 return (
                   <Link
                     key={item}
-                    href={`/strategy?window=${item}`}
+                    href={directoryHref({
+                      window: item,
+                      q: query.q,
+                      family: query.family,
+                      sort: query.sort,
+                    })}
                     aria-current={active ? "page" : undefined}
                     className={`rounded-md border px-3 py-1.5 font-mono text-[11px] transition ${
                       active
@@ -178,25 +309,45 @@ export default async function StrategyDirectoryPage({
                 )
               })}
               <span className="ml-auto font-mono text-[11px] text-[#6F6B64]">
-                {items.length} public strateg{items.length === 1 ? "y" : "ies"}
+                {filtered
+                  ? `${items.length} of ${total} public strateg${total === 1 ? "y" : "ies"}`
+                  : `${total} public strateg${total === 1 ? "y" : "ies"}`}
               </span>
             </section>
 
             {items.length === 0 ? (
               <section className="mt-6 rounded-xl border border-dashed border-[#E4E2DD] bg-white p-10 text-center">
                 <FlaskConical className="mx-auto h-8 w-8 text-[#6F6B64]" />
-                <h2 className="mt-4 text-lg font-semibold">No public builder strategies yet</h2>
-                <p className="mx-auto mt-2 max-w-lg text-sm leading-relaxed text-[#6F6B64]">
-                  When a builder publishes a strategy definition as public, it appears here with
-                  its thesis, parameters, fork count and paper performance (if deployed). You can
-                  create one or fork a platform strategy in Strategy Lab.
-                </p>
-                <Link
-                  href="/strategies"
-                  className="mt-4 inline-flex items-center gap-2 text-sm underline underline-offset-4"
-                >
-                  Open Strategy Lab <ArrowUpRight className="h-3.5 w-3.5" />
-                </Link>
+                {filtered ? (
+                  <>
+                    <h2 className="mt-4 text-lg font-semibold">No public strategies match these filters</h2>
+                    <p className="mx-auto mt-2 max-w-lg text-sm leading-relaxed text-[#6F6B64]">
+                      Try a different search term or family, or clear the filters to see every
+                      public builder strategy.
+                    </p>
+                    <Link
+                      href="/strategy"
+                      className="mt-4 inline-flex items-center gap-2 text-sm underline underline-offset-4"
+                    >
+                      Clear filters <ArrowUpRight className="h-3.5 w-3.5" />
+                    </Link>
+                  </>
+                ) : (
+                  <>
+                    <h2 className="mt-4 text-lg font-semibold">No public builder strategies yet</h2>
+                    <p className="mx-auto mt-2 max-w-lg text-sm leading-relaxed text-[#6F6B64]">
+                      When a builder publishes a strategy definition as public, it appears here with
+                      its thesis, parameters, fork count and paper performance (if deployed). You can
+                      create one or fork a platform strategy in Strategy Lab.
+                    </p>
+                    <Link
+                      href="/strategies"
+                      className="mt-4 inline-flex items-center gap-2 text-sm underline underline-offset-4"
+                    >
+                      Open Strategy Lab <ArrowUpRight className="h-3.5 w-3.5" />
+                    </Link>
+                  </>
+                )}
               </section>
             ) : (
               <section className="mt-6 grid gap-4 md:grid-cols-2">
@@ -337,7 +488,7 @@ export default async function StrategyDirectoryPage({
                   Platform leaderboard
                 </Link>
                 <a
-                  href={`/api/strategies/public?window=${window}`}
+                  href={`/api/strategies/public?${apiParams.toString()}`}
                   className="underline underline-offset-4 hover:text-[#111111]"
                 >
                   JSON API
