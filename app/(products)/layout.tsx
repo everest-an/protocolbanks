@@ -11,7 +11,7 @@ export default function ProductsLayout({
     <div className="flex flex-col md:flex-row min-h-full">
       <WalletDemoSync />
       <ProductsSidebar />
-      <div className="flex-1 w-full">
+      <div className="flex-1 min-w-0 w-full">
         {children}
       </div>
       <ReportIssueButton />

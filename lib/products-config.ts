@@ -39,6 +39,12 @@ export interface ProductSectionConfig {
 // 1. Trading
 export const tradingItems: ProductItem[] = [
   {
+    href: "/invest",
+    title: "TradeFi Invest",
+    description: "Simulated copy-trading, strategies & settlement",
+    icon: Landmark,
+  },
+  {
     href: "/trading",
     title: "AI Trading",
     description: "AI automated trading cockpit",
