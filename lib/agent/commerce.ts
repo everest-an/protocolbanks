@@ -41,7 +41,7 @@ async function withOrderLock<T>(
   fn: (tx: Prisma.TransactionClient) => Promise<T>,
 ): Promise<T> {
   return scopedTransaction(async (tx) => {
-    await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${`commerce-order:${id}`})::bigint)`
+    await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${`commerce-order:${id}`})::bigint)::text`
     return fn(tx)
   })
 }
@@ -485,7 +485,7 @@ export async function refundOrder(owner: string, id: string, txHash: string) {
     if (!row) throw new CommerceError(404, "order not found")
     if (row.seller_address !== owner.toLowerCase()) throw new CommerceError(403, "only the seller can refund")
     if (row.status !== "paid") throw new CommerceError(409, `order is ${row.status}`)
-    await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${`refund:${normalizedHash}`})::bigint)`
+    await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${`refund:${normalizedHash}`})::bigint)::text`
     const reused = await tx.agentOrder.findFirst({
       where: { refund_tx_hash: normalizedHash, NOT: { id } },
       select: { id: true },
