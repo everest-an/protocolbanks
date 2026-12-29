@@ -45,7 +45,7 @@ BEGIN
   END LOOP;
   -- 5) 种子数据：A/B 预算各 1000.000000、已发布策略、初始 tick
   SELECT count(*) INTO n FROM tradefi_budget.accounts
-   WHERE owner_id IN ('user-a-local','user-b-local') AND cash = 1000000000;
+   WHERE owner_id IN ('user-a-local','user-b-local') AND cash = 1000.000000;
   IF n <> 2 THEN RAISE EXCEPTION 'BOOTSTRAP_FAIL: budget seed % (expect 2)', n; END IF;
   SELECT count(*) INTO n FROM tradefi_b1_strategies
    WHERE status='published' AND published_revision_id IS NOT NULL;

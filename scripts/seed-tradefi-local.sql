@@ -48,8 +48,9 @@ UPDATE tradefi_b1_strategies
  WHERE id = '11111111-1111-4111-8111-111111111111'
    AND published_revision_id IS NULL;
 
+-- cash 口径=十进制 USDT 字符串（代码层 parseUnits(cash,6)，与 follows.budget 同单位）
 INSERT INTO tradefi_budget.accounts (owner_id, cash)
-VALUES ('user-a-local', 1000000000), ('user-b-local', 1000000000)
+VALUES ('user-a-local', 1000.000000), ('user-b-local', 1000.000000)
 ON CONFLICT DO NOTHING;
 
 INSERT INTO paper_sim.market_ticks (price_units) VALUES (100000000000);
