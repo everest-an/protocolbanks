@@ -132,6 +132,8 @@ export async function followAction(owner: string, followId: string, key: string,
       }
     }
     await c.query("UPDATE tradefi_budget.follows SET status='stopped', version=version+1 WHERE id=$1", [followId])
+    // Bug-A: 终态释放预算预留（budget→released_budget，幂等；keep/close 两个出口共用此单点）
+    await c.query('SELECT tradefi_budget.release($1)', [followId])
     return { result: { id: followId, version: Number(follow.version) + 2, status: 'stopped', exit: input.exit, closedQty }, pending: false }
   }))
 }

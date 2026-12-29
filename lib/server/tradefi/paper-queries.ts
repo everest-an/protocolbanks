@@ -21,16 +21,20 @@ export async function getPaperPortfolio(owner: string) {
       // Aggregation spans every follow regardless of lifecycle status: balances and
       // positions are money and must stay visible after stop(keep); only new signals
       // are gated by status (execution-engine).
-      "SELECT f.id, f.budget, a.usdt_units, a.btc_units FROM tradefi_budget.follows f LEFT JOIN paper_ledger.accounts a ON a.id='paper:'||f.id WHERE f.owner_id=$1 ORDER BY f.id",
+      "SELECT f.id, f.budget, f.released_budget, a.usdt_units, a.btc_units FROM tradefi_budget.follows f LEFT JOIN paper_ledger.accounts a ON a.id='paper:'||f.id WHERE f.owner_id=$1 ORDER BY f.id",
       [owner],
     )
     let cash = 0n
     let reserved = 0n
+    let reservedActive = 0n
     let btcTotal = 0n
     const positions = []
     for (const row of rows.rows) {
       const budget = parseUnits(String(row.budget), 6)
       reserved += budget
+      // Bug-A: 已释放（released_budget<>0）的 stopped follow 退出预算层；
+      // netPnl 基准仍用原 budget，保持盈亏口径不变。
+      if (String(row.released_budget) === '0') reservedActive += budget
       const usdt = row.usdt_units !== null ? BigInt(row.usdt_units) : 0n
       const btc = row.btc_units !== null ? BigInt(row.btc_units) : 0n
       cash += usdt
@@ -51,8 +55,8 @@ export async function getPaperPortfolio(owner: string) {
     return {
       currency: 'USDT',
       cash: formatUnits(cash, 6),
-      reservedCash: formatUnits(reserved, 6),
-      availableCash: formatUnits(walletCash - reserved, 6),
+      reservedCash: formatUnits(reservedActive, 6),
+      availableCash: formatUnits(walletCash - reservedActive, 6),
       equity: formatUnits(equity, 6),
       netPnl: formatUnits(netPnl, 6),
       // All fills so far share the same trading day; the day boundary does not exist yet.
