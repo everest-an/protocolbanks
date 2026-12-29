@@ -8,6 +8,64 @@
  */
 
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
+import { z } from 'zod'
+
+const listSupportedTokensSchema = z.object({
+  network: z.string().optional(),
+  include_testnets: z.boolean().optional(),
+})
+const getPaymentQuoteSchema = z.object({
+  network: z.string(),
+  token: z.string(),
+  amount: z.string(),
+})
+const estimateGasSchema = z.object({
+  network: z.string(),
+  token: z.string(),
+  amount: z.string(),
+  to_address: z.string(),
+})
+const compareChainFeesSchema = z.object({
+  token: z.string(),
+  amount: z.string(),
+  to_address: z.string(),
+})
+const createPaymentSchema = z.object({
+  to_address: z.string(),
+  amount: z.string(),
+  token: z.string(),
+  network: z.string(),
+  memo: z.string().optional(),
+})
+const checkPaymentStatusSchema = z.object({ payment_id: z.string() })
+const listPaymentsSchema = z.object({
+  status: z.string().optional(),
+  network: z.string().optional(),
+  limit: z.number().optional(),
+})
+const createInvoiceSchema = z.object({
+  amount: z.string(),
+  token: z.string(),
+  network: z.string().optional(),
+  description: z.string().optional(),
+  due_date: z.string().optional(),
+})
+const listInvoicesSchema = z.object({
+  status: z.string().optional(),
+  limit: z.number().optional(),
+})
+const getBalanceSchema = z.object({
+  network: z.string().optional(),
+  token: z.string().optional(),
+})
+const executePaymentSchema = z.object({
+  to_address: z.string(),
+  amount: z.string(),
+  token: z.string(),
+  network: z.string(),
+  memo: z.string().optional(),
+})
+
 import type { McpAuthContext } from './auth'
 
 // Tool definitions & handlers
@@ -103,20 +161,18 @@ export function createMcpServer(getAuthContext: () => McpAuthContext) {
 
   // ─── Public Tools (no auth) ─────────────────────────────────────
 
-  server.tool(
+  server.registerTool(
     listSupportedTokensTool.name,
-    listSupportedTokensTool.description,
-    listSupportedTokensTool.inputSchema.properties as Record<string, unknown>,
+    { description: listSupportedTokensTool.description, inputSchema: listSupportedTokensSchema },
     async (args) => {
       const result = await handleListSupportedTokens(args as Record<string, unknown>)
       return { content: [{ type: 'text' as const, text: JSON.stringify(result, null, 2) }] }
     }
   )
 
-  server.tool(
+  server.registerTool(
     getPaymentQuoteTool.name,
-    getPaymentQuoteTool.description,
-    getPaymentQuoteTool.inputSchema.properties as Record<string, unknown>,
+    { description: getPaymentQuoteTool.description, inputSchema: getPaymentQuoteSchema },
     async (args) => {
       try {
         const result = await handleGetPaymentQuote(args as { network: string; token: string; amount: string })
@@ -127,10 +183,9 @@ export function createMcpServer(getAuthContext: () => McpAuthContext) {
     }
   )
 
-  server.tool(
+  server.registerTool(
     estimateGasTool.name,
-    estimateGasTool.description,
-    estimateGasTool.inputSchema.properties as Record<string, unknown>,
+    { description: estimateGasTool.description, inputSchema: estimateGasSchema },
     async (args) => {
       try {
         const result = await handleEstimateGas(args as Parameters<typeof handleEstimateGas>[0])
@@ -141,10 +196,9 @@ export function createMcpServer(getAuthContext: () => McpAuthContext) {
     }
   )
 
-  server.tool(
+  server.registerTool(
     compareChainFeesTool.name,
-    compareChainFeesTool.description,
-    compareChainFeesTool.inputSchema.properties as Record<string, unknown>,
+    { description: compareChainFeesTool.description, inputSchema: compareChainFeesSchema },
     async (args) => {
       try {
         const result = await handleCompareChainFees(args as Parameters<typeof handleCompareChainFees>[0])
@@ -157,10 +211,9 @@ export function createMcpServer(getAuthContext: () => McpAuthContext) {
 
   // ─── Authenticated Tools ────────────────────────────────────────
 
-  server.tool(
+  server.registerTool(
     createPaymentTool.name,
-    createPaymentTool.description,
-    createPaymentTool.inputSchema.properties as Record<string, unknown>,
+    { description: createPaymentTool.description, inputSchema: createPaymentSchema },
     async (args) => {
       try {
         const result = await handleCreatePayment(args as Record<string, unknown> as Parameters<typeof handleCreatePayment>[0], getAuthContext())
@@ -171,10 +224,9 @@ export function createMcpServer(getAuthContext: () => McpAuthContext) {
     }
   )
 
-  server.tool(
+  server.registerTool(
     checkPaymentStatusTool.name,
-    checkPaymentStatusTool.description,
-    checkPaymentStatusTool.inputSchema.properties as Record<string, unknown>,
+    { description: checkPaymentStatusTool.description, inputSchema: checkPaymentStatusSchema },
     async (args) => {
       try {
         const result = await handleCheckPaymentStatus(args as { payment_id: string }, getAuthContext())
@@ -185,10 +237,9 @@ export function createMcpServer(getAuthContext: () => McpAuthContext) {
     }
   )
 
-  server.tool(
+  server.registerTool(
     listPaymentsTool.name,
-    listPaymentsTool.description,
-    listPaymentsTool.inputSchema.properties as Record<string, unknown>,
+    { description: listPaymentsTool.description, inputSchema: listPaymentsSchema },
     async (args) => {
       try {
         const result = await handleListPayments(args as Record<string, unknown> as Parameters<typeof handleListPayments>[0], getAuthContext())
@@ -199,10 +250,9 @@ export function createMcpServer(getAuthContext: () => McpAuthContext) {
     }
   )
 
-  server.tool(
+  server.registerTool(
     createInvoiceTool.name,
-    createInvoiceTool.description,
-    createInvoiceTool.inputSchema.properties as Record<string, unknown>,
+    { description: createInvoiceTool.description, inputSchema: createInvoiceSchema },
     async (args) => {
       try {
         const result = await handleCreateInvoice(args as Record<string, unknown> as Parameters<typeof handleCreateInvoice>[0], getAuthContext())
@@ -213,10 +263,9 @@ export function createMcpServer(getAuthContext: () => McpAuthContext) {
     }
   )
 
-  server.tool(
+  server.registerTool(
     listInvoicesTool.name,
-    listInvoicesTool.description,
-    listInvoicesTool.inputSchema.properties as Record<string, unknown>,
+    { description: listInvoicesTool.description, inputSchema: listInvoicesSchema },
     async (args) => {
       try {
         const result = await handleListInvoices(args as Record<string, unknown> as Parameters<typeof handleListInvoices>[0], getAuthContext())
@@ -227,10 +276,9 @@ export function createMcpServer(getAuthContext: () => McpAuthContext) {
     }
   )
 
-  server.tool(
+  server.registerTool(
     getBalanceTool.name,
-    getBalanceTool.description,
-    getBalanceTool.inputSchema.properties as Record<string, unknown>,
+    { description: getBalanceTool.description, inputSchema: getBalanceSchema },
     async (args) => {
       try {
         const result = await handleGetBalance(args as { network?: string; token?: string }, getAuthContext())
@@ -241,10 +289,9 @@ export function createMcpServer(getAuthContext: () => McpAuthContext) {
     }
   )
 
-  server.tool(
+  server.registerTool(
     executePaymentTool.name,
-    executePaymentTool.description,
-    executePaymentTool.inputSchema.properties as Record<string, unknown>,
+    { description: executePaymentTool.description, inputSchema: executePaymentSchema },
     async (args) => {
       try {
         const result = await handleExecutePayment(args as Parameters<typeof handleExecutePayment>[0], getAuthContext())
