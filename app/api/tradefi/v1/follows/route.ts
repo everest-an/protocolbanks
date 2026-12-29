@@ -4,7 +4,7 @@ import { followFailure, followIdentity } from '@/lib/server/tradefi/follow-http'
 import { confirmFollow, getFollows } from '@/lib/server/tradefi/follows'
 import { failure, success } from '@/lib/server/tradefi/http'
 
-const confirmSchema = z.object({ previewId: z.string().uuid(), acceptedTermsVersion: z.string().min(1), channelRef: z.null() }).strict()
+const confirmSchema = z.object({ previewId: z.string().uuid(), acceptedTermsVersion: z.string().min(1), channelRef: z.string().min(1).max(100).regex(/^[\x21-\x7e]+$/).nullable() }).strict()
 export async function POST(request: NextRequest) {
   const auth = await followIdentity(request, true)
   if (auth.error) return auth.error

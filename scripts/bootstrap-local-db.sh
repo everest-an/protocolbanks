@@ -55,7 +55,7 @@ if [[ "$SKIP_PRISMA" -eq 0 ]]; then
 fi
 
 echo "[bootstrap] step 2/5: tradefi/paper SQL（帧7 验证序）"
-for f in tradefi-b1 tradefi-budget tradefi-follows tradefi-signals \
+for f in tradefi-b1 tradefi-budget tradefi-r2-channel tradefi-follows tradefi-signals \
          paper-ledger-b3 paper-fee-entry paper-http-entry paper-reconciliation \
          paper-sim-market paper-journal-valuation tradefi-chain-txs tradefi-statement; do
   psql_run < "$REPO_ROOT/scripts/${f}.sql" >/dev/null || { echo "FAILED at ${f}.sql" >&2; exit 1; }

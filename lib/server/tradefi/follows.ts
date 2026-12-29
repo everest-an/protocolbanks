@@ -2,6 +2,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import { Pool, type PoolClient } from 'pg'
 import { z } from 'zod'
 import { parseUnits, formatUnits } from './calculations'
+import { validateChannelRef } from './channels'
 
 const amount = z.string().regex(/^(0|[1-9]\d*)\.\d{6}$/)
 const schema = z.object({ revisionId: z.string().min(1).max(100), budget: amount, symbol: z.literal('BTC/USDT'), maxOrder: amount, maxPosition: amount, maxSlippageBps: z.number().int().min(0).max(10000), lossLimitBps: z.number().int().min(1).max(10000), entry: z.literal('next_signal') }).strict()
@@ -49,7 +50,9 @@ export async function previewFollow(owner: string, key: string, config: FollowCo
     return { previewId: id, expiresAt: expires, config, termsVersion: 'paper-v1', feeBps: 2, estimatedMaxOrderFee: formatUnits(parseUnits(config.maxOrder, 6) * 2n / 10000n, 6) }
   }))
 }
-export async function confirmFollow(owner: string, key: string, input: { previewId: string; acceptedTermsVersion: string; channelRef: null }) {
+
+export async function confirmFollow(owner: string, key: string, input: { previewId: string; acceptedTermsVersion: string; channelRef: string | null }) {
+  const channelRef = validateChannelRef(input.channelRef)
   return transaction(c => idempotent(c, owner, 'confirm', key, input, async () => {
     const preview = await c.query('SELECT * FROM tradefi_follow_previews WHERE id::text=$1 AND owner_id=$2 FOR UPDATE', [input.previewId, owner])
     if (!preview.rowCount) throw new FollowError('PREVIEW_NOT_FOUND')
@@ -64,6 +67,7 @@ export async function confirmFollow(owner: string, key: string, input: { preview
     if (!strategy.rowCount) throw new FollowError('PREVIEW_STALE')
     await c.query('SELECT tradefi_budget.reserve($1,$2,$3,$4,$5)', [id, row.strategy_id, config.revisionId, row.strategy_name, config.budget])
     await c.query('INSERT INTO tradefi_follow_details(follow_id,config) VALUES ($1,$2::jsonb)', [id, JSON.stringify(config)])
+    if (channelRef !== null) await c.query('UPDATE tradefi_budget.follows SET channel_ref=$2 WHERE id=$1', [id, channelRef])
     // Provision the follow's paper sim account: the old account table stays the sole balance
     // authority; budget units move into it once, orders/fills later go through paper_sim.http_*.
     await c.query('INSERT INTO paper_ledger.accounts(id,owner_id,usdt_units,btc_units) VALUES ($1,$2,$3,0) ON CONFLICT (id) DO NOTHING', ['paper:' + id, owner, parseUnits(config.budget, 6)])

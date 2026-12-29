@@ -47,9 +47,15 @@ function rowShape(r: { [k: string]: unknown }) {
 
 // Trusted monthly close. Idempotent per (period,role,subject): existing rows win, so
 // re-closing never double counts and never recomputes a frozen period.
+// Attribution (R2/SETTLEMENT.md): fees aggregate per (author, channel) — follows carry the
+// channel_ref confirmed at follow time. Per group: author 3000 bps floor, channel 1500 bps
+// floor when attributed; platform row = totalFees − Σauthor − Σchannel (no channel groups
+// reduces to the frame7 direct split).
+const CHANNEL_SHARE_BPS = 1500
+
 export async function closePeriod(period: string) {
-  const perAuthor = await pool().query(
-    `SELECT s.author_id, sum(j.delta_units) AS fees
+  const perGroup = await pool().query(
+    `SELECT s.author_id, f.channel_ref, sum(j.delta_units) AS fees
      FROM paper_sim.journal j
      JOIN paper_sim.fills sf ON sf.id=j.fill_id
      JOIN paper_ledger.fills pf ON pf.id=sf.ledger_fill_id
@@ -58,7 +64,7 @@ export async function closePeriod(period: string) {
      JOIN tradefi_b1_revisions r ON r.id::text=f.revision_id
      JOIN tradefi_b1_strategies s ON s.id=r.strategy_id AND s.published_revision_id=r.id
      WHERE j.book='fee_revenue' AND to_char(pf.created_at,'YYYY-MM')=$1
-     GROUP BY s.author_id ORDER BY s.author_id`,
+     GROUP BY s.author_id, f.channel_ref ORDER BY s.author_id`,
     [period],
   )
   const total = await pool().query(
@@ -69,27 +75,52 @@ export async function closePeriod(period: string) {
     [period],
   )
   const totalFees = BigInt(total.rows[0].fees)
-  let authorPayableSum = 0n
-  const created: string[] = []
-  for (const row of perAuthor.rows) {
+  // Per-author rollup: gross = Σ group gross, payable = Σ floor(group × 3000bps).
+  // Channel rollup: same floor rule at 1500 bps, subject = channel_ref.
+  const authors = new Map<string, { gross: bigint; payable: bigint }>()
+  const channels = new Map<string, { gross: bigint; payable: bigint }>()
+  for (const row of perGroup.rows) {
     const gross = BigInt(row.fees)
-    const payable = (gross * BigInt(AUTHOR_SHARE_BPS)) / 10000n
-    authorPayableSum += payable
+    const author = authors.get(String(row.author_id)) || { gross: 0n, payable: 0n }
+    author.gross += gross
+    author.payable += (gross * BigInt(AUTHOR_SHARE_BPS)) / 10000n
+    authors.set(String(row.author_id), author)
+    if (row.channel_ref !== null && row.channel_ref !== undefined) {
+      const ch = channels.get(String(row.channel_ref)) || { gross: 0n, payable: 0n }
+      ch.gross += gross
+      ch.payable += (gross * BigInt(CHANNEL_SHARE_BPS)) / 10000n
+      channels.set(String(row.channel_ref), ch)
+    }
+  }
+  const created: string[] = []
+  for (const [subjectId, a] of authors) {
     const ins = await pool().query(
       `INSERT INTO tradefi_statement.statements(period,role,subject_id,gross,eligible,share_bps,payable,attribution_mode)
        VALUES ($1,'author',$2,$3,$3,$4,$5,'direct') ON CONFLICT (period,role,subject_id) DO NOTHING RETURNING id`,
-      [period, String(row.author_id), gross, AUTHOR_SHARE_BPS, payable],
+      [period, subjectId, a.gross, AUTHOR_SHARE_BPS, a.payable],
     )
     if (ins.rowCount) created.push(String(ins.rows[0].id))
   }
-  const platformPayable = totalFees - authorPayableSum
+  let channelPayableSum = 0n
+  for (const [subjectId, ch] of channels) {
+    channelPayableSum += ch.payable
+    const ins = await pool().query(
+      `INSERT INTO tradefi_statement.statements(period,role,subject_id,gross,eligible,share_bps,payable,attribution_mode)
+       VALUES ($1,'channel',$2,$3,$3,$4,$5,'with_channel') ON CONFLICT (period,role,subject_id) DO NOTHING RETURNING id`,
+      [period, subjectId, ch.gross, CHANNEL_SHARE_BPS, ch.payable],
+    )
+    if (ins.rowCount) created.push(String(ins.rows[0].id))
+  }
+  let authorPayableTotal = 0n
+  for (const a of authors.values()) authorPayableTotal += a.payable
+  const platformPayable = totalFees - authorPayableTotal - channelPayableSum
   const ins = await pool().query(
     `INSERT INTO tradefi_statement.statements(period,role,subject_id,gross,eligible,share_bps,payable,attribution_mode)
      VALUES ($1,'platform','platform',$2,$2,10000,$3,'direct') ON CONFLICT (period,role,subject_id) DO NOTHING RETURNING id`,
     [period, totalFees, platformPayable],
   )
   void ins
-  return { period, authors: perAuthor.rowCount ?? 0, created }
+  return { period, authors: authors.size, channels: channels.size, created }
 }
 
 export async function listStatements(owner: string, period?: string) {
