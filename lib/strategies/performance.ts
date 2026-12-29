@@ -362,3 +362,113 @@ export function computePerformanceWindows(
 export function isPerformanceWindow(value: string | null | undefined): value is PerformanceWindow {
   return !!value && (PERFORMANCE_WINDOWS as readonly string[]).includes(value)
 }
+
+export interface PerformanceSeriesPoint {
+  t: string
+  v: number
+}
+
+export interface PerformanceMonthlyPnl {
+  month: string
+  pnl: number
+  trades: number
+}
+
+export interface PerformanceSeries {
+  window: PerformanceWindow
+  windowStart: string | null
+  windowEnd: string
+  source: PerformanceEquitySource
+  points: PerformanceSeriesPoint[]
+  monthlyPnl: PerformanceMonthlyPnl[]
+  startingEquity: number | null
+  endingEquity: number | null
+  minEquity: number | null
+  maxEquity: number | null
+}
+
+export interface PerformanceSeriesInput extends PerformanceInput {
+  /** Max points returned for charting (default 80, bounded 8..240). */
+  maxPoints?: number
+}
+
+function downsampleCurve(curve: CurvePoint[], maxPoints: number): CurvePoint[] {
+  if (curve.length <= maxPoints) return curve
+  const result: CurvePoint[] = []
+  const step = (curve.length - 1) / (maxPoints - 1)
+  let lastIndex = -1
+  for (let i = 0; i < maxPoints; i += 1) {
+    const index = Math.round(i * step)
+    if (index === lastIndex) continue
+    lastIndex = index
+    result.push(curve[index])
+  }
+  return result
+}
+
+/**
+ * Chart-ready view of the same equity curve used by computePerformance():
+ * downsampled points plus monthly closed-trade PnL. Source precedence matches
+ * the metrics engine (snapshots -> realized trade curve -> none).
+ */
+export function buildPerformanceSeries(input: PerformanceSeriesInput): PerformanceSeries {
+  const nowMs = toMs(input.now) ?? Date.now()
+  const cutoffMs = cutoffFor(input.window, nowMs)
+  const trades = normalizeTrades(input.trades, cutoffMs, nowMs)
+  const snapshots = normalizeEquityPoints(input.equity, nowMs)
+  const startingEquityInput =
+    input.startingEquity !== null && input.startingEquity !== undefined
+      ? Number(input.startingEquity)
+      : null
+
+  let curve = snapshotCurve(snapshots, cutoffMs, nowMs)
+  let source: PerformanceEquitySource = curve.length ? "snapshot" : "none"
+  if (
+    !curve.length &&
+    startingEquityInput !== null &&
+    Number.isFinite(startingEquityInput) &&
+    startingEquityInput > 0
+  ) {
+    curve = realizedCurve(trades, startingEquityInput, cutoffMs, nowMs)
+    source = "realized_trades"
+  }
+
+  const rawMaxPoints = Number(input.maxPoints)
+  const maxPoints = Number.isFinite(rawMaxPoints)
+    ? Math.min(240, Math.max(8, Math.round(rawMaxPoints)))
+    : 80
+  const points: PerformanceSeriesPoint[] = downsampleCurve(curve, maxPoints).map((point) => ({
+    t: new Date(point.tMs).toISOString(),
+    v: round(point.v),
+  }))
+  const values = curve.map((point) => point.v).filter((value) => Number.isFinite(value))
+
+  const monthly = new Map<string, { pnl: number; trades: number }>()
+  for (const trade of trades) {
+    const key = new Date(trade.closedMs).toISOString().slice(0, 7)
+    const entry = monthly.get(key) ?? { pnl: 0, trades: 0 }
+    entry.pnl += trade.pnl
+    entry.trades += 1
+    monthly.set(key, entry)
+  }
+  const monthlyPnl: PerformanceMonthlyPnl[] = [...monthly.entries()]
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([month, value]) => ({ month, pnl: round(value.pnl), trades: value.trades }))
+
+  return {
+    window: input.window,
+    windowStart: curve.length
+      ? new Date(curve[0].tMs).toISOString()
+      : Number.isFinite(cutoffMs)
+        ? new Date(cutoffMs).toISOString()
+        : null,
+    windowEnd: new Date(nowMs).toISOString(),
+    source,
+    points,
+    monthlyPnl,
+    startingEquity: curve.length ? round(curve[0].v) : null,
+    endingEquity: curve.length ? round(curve[curve.length - 1].v) : null,
+    minEquity: values.length ? round(Math.min(...values)) : null,
+    maxEquity: values.length ? round(Math.max(...values)) : null,
+  }
+}

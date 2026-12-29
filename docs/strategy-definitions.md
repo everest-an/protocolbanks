@@ -211,6 +211,41 @@ CSV `Profile URL` column.
 - Tests: `lib/__tests__/strategy-directory.test.ts` covers directory query
   parsing/clamping and all four sort modes.
 
+## P4 additions — equity curve, monthly PnL & recent fills
+
+- `buildPerformanceSeries()` in `lib/strategies/performance.ts` derives a
+  chart-ready series from the **same** normalized trades + equity precedence as
+  `computePerformance()` (account snapshots → realized-trade curve → none). It
+  returns downsampled points (bounded `maxPoints`), UTC monthly realized PnL
+  with trade counts, starting/ending/min/max equity and the equity source.
+- `PublicStrategyProfile` now includes `series` (or `null` when undeployed) and
+  `recentTrades`: the latest 12 fills for the tracked deployment, projected via
+  `mapRecentTrades()` (no ids, deployment ids or wallet addresses; open trades
+  have null exit/PnL; reasons truncated). Exposed by
+  `GET /api/strategies/public/[slug]` and the public profile page.
+- Profile page renders server-side SVG/HTML charts
+  (`components/performance-series-charts.tsx`):
+  - **equity curve** with starting-equity dashed baseline, min/max padded axis
+    and source label; window tabs re-render the curve for that window.
+  - **monthly realized PnL** bars (green/red around zero) with trade counts.
+  - **recent fills** table with opened time, market/side, size, entry/exit,
+    net PnL, fees, status and signal reason; paper fills are explicitly labelled
+    simulated and live fills real.
+- Honest empty states when no snapshots/trades exist or the window has < 2
+  points. Charts are pure functions of the performance engine and add no
+  client-side JS or chart dependency.
+- Tests: `lib/__tests__/strategy-curve.test.ts` covers series downsampling,
+  source precedence, monthly aggregation, empty series and recent-trade
+  projection/privacy.
+
+## Explicit non-goals for P4
+
+- No new execution, order routing, ledger or real-money changes; charts only
+  read the existing paper/live-tracked records.
+- No client-side polling or real-time streaming; profile data refreshes on
+  request (dynamic server render).
+- No trade-level detail pages or copy-trading from the fills table.
+
 ## Explicit non-goals for P3
 
 - No restoring a deployment to an older definition version from this UI; the
