@@ -16,7 +16,7 @@ export function followFailure(error: unknown) {
   if (error instanceof FollowError) {
     if (error.code === 'FOLLOW_NOT_FOUND') return failure('FOLLOW_NOT_FOUND', 404)
     if (error.code === 'VERSION_CONFLICT' || error.code === 'ACTION_INVALID' || error.code === 'STOPPED_FINAL') return failure(error.code, 409)
-    const status = error.code === 'STRATEGY_NOT_FOUND' || error.code === 'PREVIEW_NOT_FOUND' ? 404 : error.code === 'BUDGET_EXCEEDED' || error.code === 'CHANNEL_INVALID' ? 422 : 409
+    const status = error.code === 'STRATEGY_NOT_FOUND' || error.code === 'PREVIEW_NOT_FOUND' || error.code === 'REVERSAL_TARGET_NOT_FOUND' ? 404 : error.code === 'BUDGET_EXCEEDED' || error.code === 'CHANNEL_INVALID' || error.code === 'REVERSAL_INVALID' ? 422 : 409
     return failure(error.code, status)
   }
   if (error instanceof Error && ('issues' in error || error.message === 'INVALID_CONFIG')) return failure('INVALID_INPUT', 400)
