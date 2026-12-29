@@ -1,4 +1,5 @@
 import { applyFill } from './order-state'
+import { lossLimitHit } from './risk'
 import { pool, transaction, subject } from './follows'
 
 // Paper execution engine: one trusted writer per signal. For every active follow
@@ -13,6 +14,7 @@ export type SignalExecutionInput = { signalId: string; revisionId: string; targe
 export type Execution = {
   followId: string
   status: 'filled' | 'skipped-flat' | 'unchanged'
+  riskPaused?: boolean
   orderId?: string
   fillId?: string
   action?: 'buy' | 'sell'
@@ -48,6 +50,19 @@ export async function runSignalExecutions(signal: SignalExecutionInput, trustedP
         const cash = BigInt(acct.rows[0].usdt_units)
         const btc = BigInt(acct.rows[0].btc_units)
         const equity = cash + (trustedPriceUnits * btc) / 100000000n
+        // R3 风控闸：预算亏损达 lossLimitBps → 自动 pause，本信号不再开新仓。
+        // engine 查询只取 status='active'，pause 后后续信号天然拒新开仓；恢复只走手动 resume。
+        const risk = await c.query(
+          `SELECT (f.budget*1000000)::bigint AS budget_units, fd.config->>'lossLimitBps' AS loss_limit
+           FROM tradefi_budget.follows f
+           JOIN tradefi_follow_details fd ON fd.follow_id=f.id
+           WHERE f.id=$1 AND f.owner_id=$2 AND f.status='active' FOR UPDATE OF f`,
+          [follow.id, follow.owner_id],
+        )
+        if (risk.rowCount && lossLimitHit(BigInt(risk.rows[0].budget_units), equity, Number(risk.rows[0].loss_limit))) {
+          await c.query("UPDATE tradefi_budget.follows SET status='paused', version=version+1 WHERE id=$1", [follow.id])
+          return { followId: follow.id, status: 'unchanged', riskPaused: true } as Execution
+        }
         const target = (equity * BigInt(signal.targetBps) * 100000000n) / (10000n * trustedPriceUnits)
         const delta = target - btc
         if (delta === 0n) return { followId: follow.id, status: 'skipped-flat' } as Execution

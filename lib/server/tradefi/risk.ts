@@ -1,5 +1,13 @@
 import { targetQuantity, tradeFee } from './calculations'
 
+// 预算亏损阈值（R3）：floor((budget−equity)×10000/budget) ≥ lossLimitBps 即触发。
+// equity ≥ budget 或 budget ≤ 0 恒不触发；整数最小单位，无浮点。
+export function lossLimitHit(budgetUnits: bigint, equityUnits: bigint, lossLimitBps: number): boolean {
+  if (budgetUnits <= 0n) return false
+  if (equityUnits >= budgetUnits) return false
+  return ((budgetUnits - equityUnits) * 10000n) / budgetUnits >= BigInt(lossLimitBps)
+}
+
 type Input = { equity: bigint; targetBps: number; price: bigint; position: bigint; pendingNet: bigint; available: bigint; maxOrder: bigint; maxPosition: bigint; feeBps: number; lossLimitReached: boolean; paused: boolean; slippageBps: number; maxSlippageBps: number }
 type Result = { side: 'buy' | 'sell'; quantity: bigint } | { side: 'skip'; reason: string }
 
