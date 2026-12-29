@@ -79,7 +79,7 @@ export const POST = withAuth(async (request: NextRequest, callerAddress: string)
     let replay = false
     try {
       settlement = await scopedTransaction(async (tx) => {
-        await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${`x402-settle:${transactionHash.toLowerCase()}`})::bigint)`
+        await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${`x402-settle:${transactionHash.toLowerCase()}`})::bigint)::text`
         const alreadySettled = await tx.x402Settlement.findFirst({
           where: { transaction_hash: transactionHash },
           select: { id: true },
