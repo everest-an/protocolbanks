@@ -42,6 +42,12 @@ Strategy = id,name,kind,leaderId,revisionId,risk,source(backtest/paper/testnet),
 
 active → paused → active；active/paused → stopping → stopped。暂停撤未成交开仓单，保留持仓；恢复只接新信号。停止先确认撤单，keep 将仓位归入个人持仓，close 等待实际平仓；未知结果留 stopping，显示剩余数量。订单状态 pending/open/partial/filled/cancelled/rejected/unknown；按场所、账户、成交 ID 唯一入账，迟到成交必须对账。收益按固定预算净值变化，最大回撤为历史峰值到后续低点的最大相对跌幅；不满窗口不外推。
 
+## 双账本对账关系（paper 账务）
+
+- `paper_ledger.entries`（复式分录）是**余额权威**：每笔成交写入客户/清算/费收三簿，USDT 与 BTC 各自合计恒为零；`GET /portfolio` 与 `GET /follows/{id}` 的余额、费用读这条链。
+- `paper_sim.journal` 是**成交/费用明细账**：每 fill 五行（BTC 客户+清算、USDT 客户+清算、fee_revenue），是月度关账（见 SETTLEMENT.md）的费用归集来源；`paper_sim.journal_valuation` 为其美元估值伴随表，汇率错只能追加冲正行（`paper_sim.journal_valuation_reversal`）。
+- 两账按 fill 一一映射：`scripts/paper-reconciliation.sql` 定义的 `paper_sim.reconciliation` 视图逐笔对齐并输出 OK/缺口，`journal_balance=0` 为恒等检查。不平以分录为准核对明细，禁止回写历史行；链上台账（`tradefi_chain_txs`）同理，冲正走 `tradefi_chain_txs_reversal` 追加行。
+
 ## 固定回放
 
 独立模拟时钟，信号均在激活后且有效期内。rev-1 序列 1 targetBps=1000，价格 100000；序列 2 targetBps=0，价格 110000。手续费 2 bps，每次成交向下取整至六位，无其他费用。断言买入 0.00100000、费用 0.020000；卖出同量、费用 0.022000；cash=equity=1009.958000，netPnl=9.958000。重复信号和成交各十次不变。改卖价为 90000 时余额 989.962000。拒单零费用；部分成交 0.00040000@100000 只扣 0.008000。此为模拟双边费，不推定外部场所现货买侧支持。分账见 [SETTLEMENT](SETTLEMENT.md)。
