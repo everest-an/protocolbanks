@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import type { Pool, PoolClient } from 'pg'
+import { failure } from './http'
 
 type Draft = { name: string; kind: 'rules' | 'leader'; thesis: string; lossScenario: string; signalSourceId: string }
 type Revision = { expectedVersion: number; thesis: string; lossScenario: string }
@@ -86,4 +87,16 @@ export class StrategyStore {
       return { id, revisionId: input.revisionId, version: next, status: 'published' }
     })
   }
+}
+
+export function strategyFailure(error: unknown) {
+  if (error instanceof StrategyStoreError) {
+    if (error.code === 'UNAUTHENTICATED') return failure('UNAUTHENTICATED', 401)
+    if (error.code === 'FORBIDDEN') return failure('FORBIDDEN', 403)
+    if (error.code === 'NOT_FOUND') return failure('FOLLOW_NOT_FOUND', 404)
+    if (error.code === 'CONFLICT') return failure('VERSION_CONFLICT', 409)
+    return failure('INVALID_INPUT', 400)
+  }
+  if (typeof error === 'object' && error && 'code' in error && error.code === '42501') return failure('FORBIDDEN', 403)
+  return failure('DATABASE_UNAVAILABLE', 503, true)
 }
