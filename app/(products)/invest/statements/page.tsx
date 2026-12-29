@@ -13,7 +13,7 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { tradefiClient } from "@/lib/tradefi/client"
 import type { ClaimPreview, Statement, TronWalletReadonly } from "@/lib/tradefi/types"
-import { formatBps } from "@/lib/tradefi/format"
+import { asArray, formatBps } from "@/lib/tradefi/format"
 import { TronReadonlyCard } from "@/components/tradefi/tron-readonly-card"
 
 function statementStatusBadge(status: Statement["status"]) {
@@ -57,7 +57,7 @@ export default function InvestStatementsPage() {
     setError(null)
     try {
       const res = await tradefiClient.listStatements(period)
-      setStatements(res.data.items)
+      setStatements(asArray(res.data.items))
     } catch (err) {
       setError(err instanceof Error ? err.message : "加载分账账单失败。")
     } finally {

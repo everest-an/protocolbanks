@@ -175,3 +175,10 @@ export function computeEstimatedOrderFee(maxOrderUsdt: string, feeBps: number): 
   const rawMicros = Math.floor((maxOrder * 1_000_000 * feeBps) / 10_000)
   return (rawMicros / 1_000_000).toFixed(6)
 }
+
+/**
+ * R5 纵深防御：契约外 null/undefined 数组字段兜底为空数组，防 .length/.map 崩页。
+ */
+export function asArray<T>(value: T[] | null | undefined): T[] {
+  return Array.isArray(value) ? value : []
+}

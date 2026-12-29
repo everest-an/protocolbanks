@@ -18,6 +18,7 @@ import type {
   TradeOrder,
 } from "@/lib/tradefi/types"
 import {
+  asArray,
   formatBtc,
   formatUsdt,
   formatUtcTimestamp,
@@ -47,9 +48,9 @@ export default function InvestPortfolioPage() {
         tradefiClient.listLedger(),
       ])
       setPortfolio(pRes.data)
-      setOrders(oRes.data.items)
-      setFills(fRes.data.items)
-      setLedger(lRes.data.items)
+      setOrders(asArray(oRes.data.items))
+      setFills(asArray(fRes.data.items))
+      setLedger(asArray(lRes.data.items))
     } catch (err) {
       setError(err instanceof Error ? err.message : "加载持仓与流水失败，请稍后重试。")
     } finally {
@@ -140,7 +141,7 @@ export default function InvestPortfolioPage() {
         <div className="border-b border-[#E4E2DD] dark:border-border px-4 pt-3 flex items-center gap-1 overflow-x-auto">
           {(
             [
-              { id: "positions", label: `当前持仓 (${portfolio?.positions.length ?? 0})` },
+              { id: "positions", label: `当前持仓 (${portfolio?.positions?.length ?? 0})` },
               { id: "fills", label: `实际成交 (${fills.length})` },
               { id: "orders", label: `委托记录 (${orders.length})` },
               { id: "ledger", label: `资金流水 (${ledger.length})` },
@@ -166,7 +167,7 @@ export default function InvestPortfolioPage() {
           {loading ? (
             <div className="h-40 rounded bg-neutral-100 dark:bg-secondary animate-pulse" />
           ) : tab === "positions" ? (
-            !portfolio || portfolio.positions.length === 0 ? (
+            !portfolio || asArray(portfolio.positions).length === 0 ? (
               <p className="text-sm text-[#6F6B64] py-8 text-center">当前无未平仓现货持仓。</p>
             ) : (
               <table className="w-full text-xs text-left" data-testid="portfolio-positions-table">
@@ -180,7 +181,7 @@ export default function InvestPortfolioPage() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#E4E2DD] dark:divide-border font-mono tabular-nums">
-                  {portfolio.positions.map((pos) => (
+                  {asArray(portfolio.positions).map((pos) => (
                     <tr key={`${pos.followId}-${pos.symbol}`}>
                       <td className="py-3 pr-3 font-medium text-foreground">{pos.symbol}</td>
                       <td className="py-3 px-3 text-[#6F6B64]">{pos.followId}</td>
@@ -201,6 +202,9 @@ export default function InvestPortfolioPage() {
               </table>
             )
           ) : tab === "fills" ? (
+            fills.length === 0 ? (
+              <p className="text-sm text-[#6F6B64] py-8 text-center">暂无实际成交记录。</p>
+            ) : (
             <table className="w-full text-xs text-left" data-testid="portfolio-fills-table">
               <thead>
                 <tr className="border-b border-[#E4E2DD] dark:border-border text-[#6F6B64] font-mono">
@@ -227,7 +231,11 @@ export default function InvestPortfolioPage() {
                 ))}
               </tbody>
             </table>
+            )
           ) : tab === "orders" ? (
+            orders.length === 0 ? (
+              <p className="text-sm text-[#6F6B64] py-8 text-center">暂无委托记录。</p>
+            ) : (
             <table className="w-full text-xs text-left" data-testid="portfolio-orders-table">
               <thead>
                 <tr className="border-b border-[#E4E2DD] dark:border-border text-[#6F6B64] font-mono">
@@ -264,6 +272,9 @@ export default function InvestPortfolioPage() {
                 ))}
               </tbody>
             </table>
+            )
+          ) : ledger.length === 0 ? (
+              <p className="text-sm text-[#6F6B64] py-8 text-center">暂无资金流水。</p>
           ) : (
             <table className="w-full text-xs text-left" data-testid="portfolio-ledger-table">
               <thead>

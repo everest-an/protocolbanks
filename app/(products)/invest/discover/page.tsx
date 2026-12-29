@@ -35,6 +35,7 @@ import {
   pnlDirection,
   riskLabel,
   sourceLabel,
+  asArray,
 } from "@/lib/tradefi/format"
 
 export default function InvestDiscoverPage() {
@@ -68,7 +69,7 @@ export default function InvestDiscoverPage() {
         }),
         tradefiClient.listLeaders(),
       ])
-      setStrategies(sRes.data.items)
+      setStrategies(asArray(sRes.data.items))
       setLeaders(lRes.data.items)
     } catch (err) {
       setError(err instanceof Error ? err.message : "加载策略广场失败，请稍后重试。")

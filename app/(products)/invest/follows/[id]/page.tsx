@@ -30,6 +30,7 @@ import {
   formatUsdt,
   formatUtcTimestamp,
   pnlDirection,
+  asArray,
 } from "@/lib/tradefi/format"
 
 function statusMeta(status: FollowDetail["status"]) {
@@ -83,8 +84,8 @@ export default function FollowDetailPage() {
         tradefiClient.listFills(followId),
       ])
       setFollow(fRes.data)
-      setOrders(oRes.data.items)
-      setFills(fiRes.data.items)
+      setOrders(asArray(oRes.data.items))
+      setFills(asArray(fiRes.data.items))
     } catch (err) {
       setError(err instanceof Error ? err.message : "加载跟随详情失败。")
     } finally {
@@ -156,7 +157,7 @@ export default function FollowDetailPage() {
   const meta = statusMeta(follow.status)
   const netDir = pnlDirection(follow.netPnl)
   const hasResidual = Number(follow.residualQty) > 0
-  const hasOpenOrders = follow.openOrders.length > 0
+  const hasOpenOrders = asArray(follow.openOrders).length > 0
 
   return (
     <div className="space-y-6">
@@ -250,7 +251,7 @@ export default function FollowDetailPage() {
               <span>撤单与残余仓位核实提醒（未平仓前不显示为已平仓）</span>
             </div>
             <p>
-              当前未决挂单：<strong className="font-mono">{follow.openOrders.length}</strong> 笔 · 残余仓位：
+              当前未决挂单：<strong className="font-mono">{asArray(follow.openOrders).length}</strong> 笔 · 残余仓位：
               <strong className="font-mono" data-testid="residual-qty-value">{formatBtc(follow.residualQty)}</strong>
             </p>
             {follow.skipReason && <p>{follow.skipReason}</p>}
