@@ -5,7 +5,6 @@ import { StrategyStore, strategyFailure } from '@/lib/server/tradefi/strategy-st
 import { failure, success } from '@/lib/server/tradefi/http'
 import { pool } from '@/lib/server/tradefi/follows'
 
-const store = new StrategyStore(pool())
 const reviseSchema = z.object({
   expectedVersion: z.number().int().min(1),
   thesis: z.string().min(1).max(2000),
@@ -13,6 +12,7 @@ const reviseSchema = z.object({
 }).strict()
 
 export async function POST(request: NextRequest, context: { params: Promise<{ id: string }> }) {
+  const store = new StrategyStore(pool())
   const auth = await followIdentity(request, true)
   if (auth.error) return auth.error
   const { id } = await context.params

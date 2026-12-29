@@ -21,6 +21,8 @@
 
 - 「双账本对账关系（paper 账务）」：entries=余额权威、journal=成交/费用明细、journal_valuation+冲正伴随、paper_sim.reconciliation 对齐视图与恒等检查，引用既有脚本路径。
 
-## 5. P6 — /_document PageNotFoundError 定性
+## 5. P6 — /_document PageNotFoundError 定性：真实 bug（已修）
 
-- 已按指示全停本机 next dev，干净 worktree（/tmp/r7-build @ 2ce54ce1）`pnpm install --frozen-lockfile && pnpm build` 后台进行中；结论待构建完成追加本节（环境污染 vs 真实 bug）。
+- 全停本机 next dev；干净 worktree（/tmp/r7-build @ 2ce54ce1，无 .env.local）`pnpm install --frozen-lockfile && pnpm build` → **复现失败**：`Failed to collect page data for /api/tradefi/v1/signals`（exit 1）。
+- 根因：`follows.ts pool()` 在 DATABASE_URL 缺失时抛 `DATABASE_UNAVAILABLE`，而 signals/strategies 等 4 条路由在**模块顶层** `new *Store(pool())`——构建期 page-data 收集导入路由模块即抛。集成树此前不炸只是因为 .env.local 恰好存在：属环境敏感的真实缺陷（构建产物不完整即 /_document PageNotFoundError 一类症状的同类根因）。
+- 修复：四处 store 构造移入 handler（pool() 全局缓存，每请求构造零成本）。同 worktree 重建 → **exit=0**，路由表完整输出。jest tradefi 92 绿 + P7 集成 4/4 复验后随帧推送。

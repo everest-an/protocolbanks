@@ -19,10 +19,10 @@ const schema = z.object({
 
 // Author identity comes from the verified session only; prices come from the
 // trusted isolated sim market (paper_sim.market_ticks), never from client JSON.
-const store = new SignalStore(pool())
 export async function POST(request: NextRequest) {
   const auth = await followIdentity(request, true)
   if (auth.error) return auth.error
+  const store = new SignalStore(pool())
   let body: unknown
   try { body = await request.json() } catch { return failure('INVALID_INPUT', 400) }
   const parsed = schema.safeParse(body)

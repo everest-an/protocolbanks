@@ -6,7 +6,6 @@ import { StrategyStore, strategyFailure } from '@/lib/server/tradefi/strategy-st
 import { failure, success } from '@/lib/server/tradefi/http'
 import { pool } from '@/lib/server/tradefi/follows'
 
-const store = new StrategyStore(pool())
 const createSchema = z.object({
   name: z.string().min(1).max(200),
   kind: z.enum(['rules', 'leader']),
@@ -23,6 +22,7 @@ export async function GET(request: NextRequest) {
 
 // R7/P2: 作者建草稿（API.md 作者 POST 契约接线）；作者身份只来自会话。
 export async function POST(request: NextRequest) {
+  const store = new StrategyStore(pool())
   const auth = await followIdentity(request, true)
   if (auth.error) return auth.error
   let body: unknown
