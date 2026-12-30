@@ -316,6 +316,8 @@ describe("strategy definition view and profile reports", () => {
         null,
       ),
       entry,
+      series: null,
+      recentTrades: [],
       window: "30d",
       methodology: PERFORMANCE_METHODOLOGY,
       disclaimer: "disclaimer text",

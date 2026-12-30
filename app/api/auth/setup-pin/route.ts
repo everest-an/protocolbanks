@@ -17,7 +17,7 @@ import { NextRequest, NextResponse } from "next/server"
 import { prisma } from "@/lib/prisma"
 import { getSession } from "@/lib/auth/session"
 import { generateMnemonic, mnemonicToSeedSync } from "@scure/bip39"
-import { wordlist } from "@scure/bip39/wordlists/english"
+import { wordlist } from "@scure/bip39/wordlists/english.js"
 import { HDNodeWallet } from "ethers"
 import {
   deriveKeyFromPIN,

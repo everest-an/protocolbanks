@@ -17,6 +17,7 @@ import {
 import { PERFORMANCE_WINDOWS, type PerformanceWindow } from "@/lib/strategies/performance"
 import { STRATEGY_VISIBILITY_LABELS } from "@/lib/strategies/definition-rules"
 import { ForkStrategyButton } from "@/components/fork-strategy-button"
+import { EquityCurveChart, MonthlyPnlChart } from "@/components/performance-series-charts"
 
 export const dynamic = "force-dynamic"
 
@@ -125,6 +126,20 @@ function equitySourceLabel(source: string): string {
   return "no equity curve"
 }
 
+function fmtPrice(value: number | null): string {
+  if (value === null || !Number.isFinite(value)) return "—"
+  return value.toLocaleString("en-US", { maximumFractionDigits: 6 })
+}
+
+function fmtSize(value: number | null): string {
+  if (value === null || !Number.isFinite(value)) return "—"
+  return value.toLocaleString("en-US", { maximumFractionDigits: 6 })
+}
+
+function fmtTimestamp(iso: string): string {
+  return `${iso.slice(0, 16).replace("T", " ")} UTC`
+}
+
 export default async function StrategyProfilePage({
   params,
   searchParams,
@@ -179,7 +194,8 @@ export default async function StrategyProfilePage({
             </h1>
             <p className="mt-4 font-mono text-[11px] text-[#6F6B64]">
               owner {def.ownerLabel} · updated {fmtDate(def.updatedAt)} · {def.forks} fork
-              {def.forks === 1 ? "" : "s"}
+              {def.forks === 1 ? "" : "s"} · {def.revisionCount} revision
+              {def.revisionCount === 1 ? "" : "s"}
             </p>
             {def.summary ? (
               <p className="mt-5 max-w-[66ch] text-base leading-relaxed text-[#6F6B64] sm:text-lg">
@@ -442,6 +458,112 @@ export default async function StrategyProfilePage({
               Equity source: {equitySourceLabel(m.equitySource)} · window{" "}
               {m.windowStart ? fmtDate(m.windowStart) : "inception"} → {fmtDate(m.windowEnd)}
             </p>
+
+            {profile.series ? (
+              <div className="mt-6 grid gap-4 lg:grid-cols-[1.3fr_0.7fr]">
+                <EquityCurveChart series={profile.series} />
+                <MonthlyPnlChart months={profile.series.monthlyPnl} />
+              </div>
+            ) : null}
+
+            {profile.recentTrades.length > 0 ? (
+              <div
+                className="mt-4 rounded-xl border border-[#E4E2DD] bg-white p-5"
+                data-testid="recent-fills"
+              >
+                <div className="flex flex-wrap items-baseline justify-between gap-2">
+                  <h3 className="font-mono text-[10px] uppercase tracking-[0.12em] text-[#6F6B64]">
+                    recent fills
+                  </h3>
+                  <span className="font-mono text-[10px] text-[#6F6B64]">
+                    latest {profile.recentTrades.length} · newest first ·{" "}
+                    {entry.mode === "live" ? "live account fills" : "paper fills (simulated)"}
+                  </span>
+                </div>
+                <div className="mt-4 overflow-x-auto">
+                  <table className="w-full min-w-[760px] text-left text-xs">
+                    <thead>
+                      <tr className="border-b border-[#E4E2DD] font-mono text-[10px] uppercase tracking-[0.08em] text-[#6F6B64]">
+                        <th className="py-2 pr-3 font-normal">opened</th>
+                        <th className="py-2 pr-3 font-normal">market / side</th>
+                        <th className="py-2 pr-3 text-right font-normal">size</th>
+                        <th className="py-2 pr-3 text-right font-normal">entry</th>
+                        <th className="py-2 pr-3 text-right font-normal">exit</th>
+                        <th className="py-2 pr-3 text-right font-normal">net pnl</th>
+                        <th className="py-2 pr-3 text-right font-normal">fees</th>
+                        <th className="py-2 pr-3 font-normal">status</th>
+                        <th className="py-2 font-normal">reason</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {profile.recentTrades.map((trade, index) => (
+                        <tr
+                          key={`${trade.openedAt}-${trade.symbol}-${index}`}
+                          className="border-b border-[#E4E2DD]/70 last:border-b-0"
+                        >
+                          <td className="whitespace-nowrap py-2 pr-3 font-mono text-[11px] text-[#6F6B64]">
+                            {fmtTimestamp(trade.openedAt)}
+                          </td>
+                          <td className="whitespace-nowrap py-2 pr-3">
+                            <span className="font-medium">{trade.symbol}</span>{" "}
+                            <span
+                              className={`font-mono text-[10px] uppercase ${
+                                trade.side === "long"
+                                  ? "text-[#2E7D32]"
+                                  : trade.side === "short"
+                                    ? "text-[#B42318]"
+                                    : "text-[#6F6B64]"
+                              }`}
+                            >
+                              {trade.side}
+                            </span>
+                          </td>
+                          <td className="py-2 pr-3 text-right tabular-nums">{fmtSize(trade.size)}</td>
+                          <td className="py-2 pr-3 text-right tabular-nums">
+                            {fmtPrice(trade.entryPrice)}
+                          </td>
+                          <td className="py-2 pr-3 text-right tabular-nums">
+                            {fmtPrice(trade.exitPrice)}
+                          </td>
+                          <td
+                            className={`py-2 pr-3 text-right tabular-nums ${toneFor(trade.pnl)}`}
+                          >
+                            {trade.pnl === null ? "—" : fmtUsd(trade.pnl)}
+                          </td>
+                          <td className="py-2 pr-3 text-right tabular-nums text-[#6F6B64]">
+                            {trade.fees === null ? "—" : fmtUsd(trade.fees)}
+                          </td>
+                          <td className="py-2 pr-3">
+                            <span
+                              className={`rounded border px-1.5 py-0.5 font-mono text-[10px] uppercase ${
+                                trade.status === "open"
+                                  ? "border-amber-600/30 bg-amber-50 text-[#7A4B00]"
+                                  : "border-[#E4E2DD] bg-[#F7F6F3] text-[#6F6B64]"
+                              }`}
+                            >
+                              {trade.status}
+                            </span>
+                          </td>
+                          <td
+                            className="max-w-[220px] truncate py-2 text-[11px] text-[#6F6B64]"
+                            title={trade.reason ?? undefined}
+                          >
+                            {trade.reason ?? "—"}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+                <p className="mt-3 text-[11px] text-[#6F6B64]">
+                  Latest fills recorded for the tracked deployment (all time, not limited to the
+                  selected window). Open trades show no realized PnL yet.{" "}
+                  {entry.mode === "live"
+                    ? "Live fills reflect real account activity."
+                    : "Paper fills are simulated by the strategy runtime and do not represent real orders."}
+                </p>
+              </div>
+            ) : null}
           </section>
         ) : (
           <section className="mt-10 rounded-xl border border-[#E4E2DD] bg-white p-6">

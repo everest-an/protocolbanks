@@ -5,7 +5,7 @@ import { TrendingUp, TrendingDown, Shield, Activity, Bot } from "lucide-react"
 export const metadata: Metadata = {
   title: "Live Track Record: Real-Money Agent PnL — Protocol Bank",
   description:
-    "An anonymized record of demo/test and live accounts. A transparency page, not a performance promise or investment advice.",
+    "Anonymized live-account records: real funds traded by the Protocol Bank agent on Hyperliquid. Paper mode is separate and simulated. Not investment advice.",
   alternates: { canonical: "https://www.protocolbanks.com/live-track-record" },
 }
 
@@ -82,11 +82,13 @@ export default async function LiveTrackRecordPage() {
         </h1>
         <p className="text-muted-foreground mb-2">Last updated: {new Date().toISOString().slice(0, 10)}</p>
         <p className="text-muted-foreground mb-4 max-w-2xl">
-          Anonymized records from demo/test and live accounts. This is a transparency page — not a performance
-          promise, not investment advice, and not the product.
+          Anonymized records from live accounts — real funds traded by the Protocol Bank agent on Hyperliquid.
+          Paper mode is simulated on real market data and is not shown here. This is a transparency page — not a
+          performance promise, not investment advice, and not the product.
         </p>
         <p className="mb-8 max-w-2xl rounded-lg border border-[#E4E2DD] bg-white/60 px-4 py-3 text-sm text-muted-foreground">
-          Demo/test accounts may appear here. Past performance is not a promise; build with the{" "}
+          Live accounts only; every closed live trade&apos;s realized PnL is included, wins and losses alike. Past
+          performance is not a promise; build with the{" "}
           <Link href="/agent-api" className="text-primary underline">
             Agent API
           </Link>
@@ -98,7 +100,7 @@ export default async function LiveTrackRecordPage() {
             {/* Aggregate summary */}
             <div className="grid sm:grid-cols-3 gap-4 mb-10">
               <div className="rounded-2xl border border-white/10 dark:border-white/5 bg-white/50 dark:bg-black/20 p-5">
-                <p className="text-sm text-muted-foreground mb-1">Recorded accounts</p>
+                <p className="text-sm text-muted-foreground mb-1">Live accounts</p>
                 <p className="text-3xl font-bold">{data.liveAccountCount}</p>
               </div>
               <div className="rounded-2xl border border-white/10 dark:border-white/5 bg-white/50 dark:bg-black/20 p-5">
@@ -185,8 +187,8 @@ export default async function LiveTrackRecordPage() {
             <Activity className="h-10 w-10 text-muted-foreground mx-auto mb-4" />
             <h2 className="text-xl font-semibold mb-2">No accounts yet</h2>
             <p className="text-muted-foreground max-w-md mx-auto">
-              This record will fill as demo and live accounts are recorded. The Agent API is the product; the cockpit
-              is the demo.
+              This record fills as live accounts are recorded. Paper mode is separate and simulated; the Agent API
+              is the product.
             </p>
             <div className="mt-6 flex flex-wrap justify-center gap-3">
               <Link

@@ -6,12 +6,14 @@ import {
   ExternalLink,
   GitFork,
   Globe,
+  History,
   Loader2,
   Lock,
   Pencil,
   Play,
   Plus,
   RefreshCw,
+  RotateCcw,
   Square,
   EyeOff,
 } from "lucide-react"
@@ -80,6 +82,17 @@ interface DefinitionView {
   updatedAt: string
 }
 
+interface RevisionView {
+  version: number
+  name: string
+  summary: string | null
+  thesis: string | null
+  family: string
+  params: Record<string, unknown>
+  tags: string[]
+  createdAt: string
+}
+
 const FAMILY_LABELS: Record<string, string> = {
   momentum: "Momentum",
   mean_reversion: "Mean reversion",
@@ -143,6 +156,12 @@ export function StrategyDefinitionsPanel({
   const [family, setFamily] = useState<DefinitionFamily>("momentum")
   const [visibility, setVisibility] = useState<StrategyVisibility>("private")
   const [paramsText, setParamsText] = useState(paramsFor("momentum"))
+  const [historyOpen, setHistoryOpen] = useState(false)
+  const [historyDefinition, setHistoryDefinition] = useState<DefinitionView | null>(null)
+  const [revisions, setRevisions] = useState<RevisionView[]>([])
+  const [historyLoading, setHistoryLoading] = useState(false)
+  const [historyError, setHistoryError] = useState<string | null>(null)
+  const [restoringVersion, setRestoringVersion] = useState<number | null>(null)
 
   const authFetch = useCallback(
     async (input: string, init?: RequestInit): Promise<Response> => {
@@ -361,6 +380,53 @@ export function StrategyDefinitionsPanel({
     }
   }
 
+  const openHistory = async (definition: DefinitionView) => {
+    setHistoryDefinition(definition)
+    setRevisions([])
+    setHistoryError(null)
+    setHistoryOpen(true)
+    setHistoryLoading(true)
+    try {
+      const response = await authFetch(
+        `/api/strategies/definitions/${encodeURIComponent(definition.id)}/revisions`,
+      )
+      const body = await response.json().catch(() => ({}))
+      if (!response.ok) throw new Error(body?.error || `HTTP ${response.status}`)
+      setRevisions((body.revisions ?? []) as RevisionView[])
+    } catch (cause) {
+      setHistoryError(cause instanceof Error ? cause.message : "Could not load revision history")
+    } finally {
+      setHistoryLoading(false)
+    }
+  }
+
+  const restoreRevision = async (version: number) => {
+    if (!historyDefinition) return
+    setRestoringVersion(version)
+    try {
+      const response = await authFetch(
+        `/api/strategies/definitions/${encodeURIComponent(historyDefinition.id)}/restore`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ version }),
+        },
+      )
+      const body = await response.json().catch(() => ({}))
+      if (!response.ok) throw new Error(body?.error || `HTTP ${response.status}`)
+      const updated = body.definition as DefinitionView
+      setDefinitions((current) =>
+        current.map((item) => (item.id === updated.id ? updated : item)),
+      )
+      toast.success(`Restored v${version} as v${updated.version}`)
+      setHistoryOpen(false)
+    } catch (cause) {
+      toast.error(cause instanceof Error ? cause.message : "Could not restore revision")
+    } finally {
+      setRestoringVersion(null)
+    }
+  }
+
   const editing = editingId ? definitions.find((item) => item.id === editingId) ?? null : null
 
   return (
@@ -543,6 +609,15 @@ export function StrategyDefinitionsPanel({
                         <Pencil className="h-3.5 w-3.5" />
                         Edit
                       </Button>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        className="gap-1.5"
+                        onClick={() => void openHistory(definition)}
+                      >
+                        <History className="h-3.5 w-3.5" />
+                        History
+                      </Button>
                       {runningHere ? (
                         <Button
                           variant="outline"
@@ -716,6 +791,69 @@ export function StrategyDefinitionsPanel({
               </Button>
             </div>
           </div>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={historyOpen} onOpenChange={setHistoryOpen}>
+        <DialogContent className="sm:max-w-lg">
+          <DialogHeader>
+            <DialogTitle>Revision history · {historyDefinition?.name}</DialogTitle>
+            <DialogDescription>
+              Content edits create a new version. Restoring an older version creates another new
+              version (history stays append-only) and existing paper deployments keep the version
+              they started with.
+            </DialogDescription>
+          </DialogHeader>
+          {historyLoading ? (
+            <p className="py-4 text-sm text-muted-foreground">Loading revisions…</p>
+          ) : historyError ? (
+            <p className="py-2 text-sm text-red-400">{historyError}</p>
+          ) : revisions.length === 0 ? (
+            <p className="py-4 text-sm text-muted-foreground">No revisions found.</p>
+          ) : (
+            <div className="max-h-[420px] space-y-3 overflow-y-auto pr-1">
+              {revisions.map((revision) => {
+                const current = historyDefinition?.version === revision.version
+                return (
+                  <div key={revision.version} className="rounded-lg border border-border/60 p-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <Badge variant="outline">v{revision.version}</Badge>
+                        {current ? <Badge variant="secondary">Current</Badge> : null}
+                        <span className="text-xs text-muted-foreground">
+                          {new Date(revision.createdAt).toLocaleString()}
+                        </span>
+                      </div>
+                      {!current ? (
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          className="gap-1.5"
+                          onClick={() => void restoreRevision(revision.version)}
+                          disabled={restoringVersion !== null}
+                        >
+                          {restoringVersion === revision.version ? (
+                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                          ) : (
+                            <RotateCcw className="h-3.5 w-3.5" />
+                          )}
+                          Restore
+                        </Button>
+                      ) : null}
+                    </div>
+                    <p className="mt-2 text-sm font-medium">{revision.name}</p>
+                    {revision.summary && (
+                      <p className="mt-1 text-xs text-muted-foreground">{revision.summary}</p>
+                    )}
+                    <p className="mt-2 break-words font-mono text-[11px] text-muted-foreground">
+                      {FAMILY_LABELS[revision.family] ?? revision.family} ·{" "}
+                      {JSON.stringify(revision.params)}
+                    </p>
+                  </div>
+                )
+              })}
+            </div>
+          )}
         </DialogContent>
       </Dialog>
     </GlassCard>

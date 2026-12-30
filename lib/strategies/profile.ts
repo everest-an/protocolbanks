@@ -1,3 +1,4 @@
+import type { Prisma } from "@prisma/client"
 import { prisma } from "@/lib/prisma"
 import { toStrategyDefinitionView, type StrategyDefinitionView } from "./definitions"
 import {
@@ -9,9 +10,11 @@ import {
 } from "./leaderboard"
 import {
   PERFORMANCE_METHODOLOGY,
+  buildPerformanceSeries,
   computePerformanceWindows,
   isPerformanceWindow,
   type EquityPointInput,
+  type PerformanceSeries,
   type PerformanceTrade,
   type PerformanceWindow,
 } from "./performance"
@@ -25,14 +28,81 @@ import { BRAND_WEBSITE } from "./report-brand"
  * private/archived/unknown definitions (the caller serves 404).
  */
 
+export interface PublicStrategyTrade {
+  openedAt: string
+  closedAt: string | null
+  symbol: string
+  side: string
+  status: string
+  size: number | null
+  entryPrice: number | null
+  exitPrice: number | null
+  pnl: number | null
+  fees: number | null
+  reason: string | null
+}
+
 export interface PublicStrategyProfile {
   definition: StrategyDefinitionView
   /** Performance entry for seat-backed or deployed owner definitions; null when none. */
   entry: StrategyLeaderboardEntry | null
+  /** Chart-ready equity curve + monthly PnL for the selected window; null when undeployed. */
+  series: PerformanceSeries | null
+  /** Latest fills for the tracked deployment (newest first, capped at 12). */
+  recentTrades: PublicStrategyTrade[]
   window: PerformanceWindow
   methodology: string
   disclaimer: string
   generatedAt: string
+}
+
+export interface RecentTradeRow {
+  opened_at: Date | string
+  closed_at: Date | string | null
+  symbol: string
+  side: string
+  status: string
+  size: unknown
+  entry_price: unknown
+  exit_price: unknown
+  pnl: unknown
+  fees: unknown
+  reason: string | null
+}
+
+function toNullableNumber(value: unknown): number | null {
+  if (value === null || value === undefined || value === "") return null
+  const parsed = Number(value)
+  return Number.isFinite(parsed) ? parsed : null
+}
+
+function toIsoString(value: Date | string): string {
+  const date = value instanceof Date ? value : new Date(value)
+  return Number.isNaN(date.getTime()) ? String(value) : date.toISOString()
+}
+
+/**
+ * Public projection of trade rows. Never includes ids, deployment ids or wallet
+ * addresses; open trades have null pnl/exitPrice. Rows are newest first.
+ */
+export function mapRecentTrades(rows: readonly RecentTradeRow[], limit = 12): PublicStrategyTrade[] {
+  const capped = Number.isFinite(limit) ? Math.min(50, Math.max(1, Math.round(limit))) : 12
+  return [...rows]
+    .sort((a, b) => new Date(toIsoString(b.opened_at)).getTime() - new Date(toIsoString(a.opened_at)).getTime())
+    .slice(0, capped)
+    .map((row) => ({
+      openedAt: toIsoString(row.opened_at),
+      closedAt: row.closed_at ? toIsoString(row.closed_at) : null,
+      symbol: row.symbol,
+      side: row.side,
+      status: row.status,
+      size: toNullableNumber(row.size),
+      entryPrice: toNullableNumber(row.entry_price),
+      exitPrice: toNullableNumber(row.exit_price),
+      pnl: toNullableNumber(row.pnl),
+      fees: toNullableNumber(row.fees),
+      reason: row.reason ? row.reason.slice(0, 200) : null,
+    }))
 }
 
 export interface PublicStrategyDirectoryItem {
@@ -40,10 +110,87 @@ export interface PublicStrategyDirectoryItem {
   entry: StrategyLeaderboardEntry | null
 }
 
+export const DIRECTORY_SORTS = ["recent", "performance", "forks", "name"] as const
+export type DirectorySort = (typeof DIRECTORY_SORTS)[number]
+
+export const DIRECTORY_FAMILIES = ["momentum", "mean_reversion", "funding_carry"] as const
+export type DirectoryFamily = (typeof DIRECTORY_FAMILIES)[number]
+
 export interface PublicStrategyDirectory {
   generatedAt: string
   window: PerformanceWindow
+  q: string
+  family: DirectoryFamily | null
+  sort: DirectorySort
+  total: number
   items: PublicStrategyDirectoryItem[]
+}
+
+export interface DirectoryQueryInput {
+  window?: string | null
+  q?: string | null
+  family?: string | null
+  sort?: string | null
+  limit?: number | string | null
+}
+
+export function parseDirectoryQuery(input: DirectoryQueryInput = {}): {
+  window: PerformanceWindow
+  q: string
+  family: DirectoryFamily | null
+  sort: DirectorySort
+  limit: number
+} {
+  const window: PerformanceWindow = isPerformanceWindow(input.window) ? input.window : "30d"
+  const q = typeof input.q === "string" ? input.q.trim().slice(0, 80) : ""
+  const family = (DIRECTORY_FAMILIES as readonly string[]).includes(input.family ?? "")
+    ? (input.family as DirectoryFamily)
+    : null
+  const sort = (DIRECTORY_SORTS as readonly string[]).includes(input.sort ?? "")
+    ? (input.sort as DirectorySort)
+    : "recent"
+  const rawLimit =
+    input.limit === null || input.limit === undefined || input.limit === ""
+      ? Number.NaN
+      : Number(input.limit)
+  const limit = Number.isFinite(rawLimit) ? Math.min(60, Math.max(1, Math.round(rawLimit))) : 48
+  return { window, q, family, sort, limit }
+}
+
+/** Pure ordering used by the directory page and API. Items without performance go last. */
+export function sortPublicDirectoryItems(
+  items: PublicStrategyDirectoryItem[],
+  sort: DirectorySort,
+): PublicStrategyDirectoryItem[] {
+  const list = [...items]
+  switch (sort) {
+    case "name":
+      return list.sort((a, b) => a.definition.name.localeCompare(b.definition.name))
+    case "forks":
+      return list.sort(
+        (a, b) =>
+          b.definition.forks - a.definition.forks ||
+          b.definition.revisionCount - a.definition.revisionCount ||
+          a.definition.name.localeCompare(b.definition.name),
+      )
+    case "performance":
+      return list.sort((a, b) => {
+        const aScore = a.entry?.metrics.riskAdjustedScore ?? null
+        const bScore = b.entry?.metrics.riskAdjustedScore ?? null
+        if (aScore === null && bScore === null) {
+          return b.definition.updatedAt.localeCompare(a.definition.updatedAt)
+        }
+        if (aScore === null) return 1
+        if (bScore === null) return -1
+        if (bScore !== aScore) return bScore - aScore
+        const aRoi = a.entry?.metrics.roiPct ?? -Infinity
+        const bRoi = b.entry?.metrics.roiPct ?? -Infinity
+        if (bRoi !== aRoi) return bRoi - aRoi
+        return b.definition.updatedAt.localeCompare(a.definition.updatedAt)
+      })
+    default:
+      return list.sort((a, b) => b.definition.updatedAt.localeCompare(a.definition.updatedAt))
+  }
 }
 
 interface OwnerDefinitionInput {
@@ -219,6 +366,98 @@ async function buildOwnerDeploymentEntries(
   return result
 }
 
+interface ProfileSeriesRow {
+  id: string
+  owner_address: string
+  competition_seat_id: string | null
+}
+
+async function buildSeriesForDefinition(
+  row: ProfileSeriesRow,
+  window: PerformanceWindow,
+  now: Date,
+): Promise<PerformanceSeries> {
+  const closedSelect = {
+    id: true,
+    pnl: true,
+    fees: true,
+    opened_at: true,
+    closed_at: true,
+  } as const
+
+  if (row.owner_address.toLowerCase() === "platform") {
+    if (!row.competition_seat_id) {
+      return buildPerformanceSeries({ trades: [], window, now })
+    }
+    const seat = await prisma.strategyCompetitionSeat.findUnique({
+      where: { id: row.competition_seat_id },
+      select: { deployment_id: true, wallet_address: true, budget_usd: true },
+    })
+    if (!seat) return buildPerformanceSeries({ trades: [], window, now })
+    const [trades, account] = await Promise.all([
+      prisma.tradeRecord.findMany({
+        where: { strategy_deployment_id: seat.deployment_id, status: "closed" },
+        select: closedSelect,
+      }),
+      prisma.tradingAccount.findUnique({
+        where: { wallet_address: seat.wallet_address },
+        select: { state_json: true },
+      }),
+    ])
+    return buildPerformanceSeries({
+      trades: trades.map((trade) => ({
+        id: trade.id,
+        pnl: trade.pnl,
+        fees: trade.fees,
+        openedAt: trade.opened_at,
+        closedAt: trade.closed_at ?? trade.opened_at,
+      })),
+      equity: readEquity(account?.state_json),
+      startingEquity: seat.budget_usd > 0 ? seat.budget_usd : 500,
+      window,
+      now,
+      maxPoints: 90,
+    })
+  }
+
+  const deployment = await prisma.strategyDeployment.findFirst({
+    where: {
+      definition_id: row.id,
+      wallet_address: row.owner_address.toLowerCase(),
+      status: { in: ["active", "paused", "ended"] },
+    },
+    orderBy: { created_at: "desc" },
+    select: { id: true, status: true, wallet_address: true, budget_usd: true },
+  })
+  if (!deployment) return buildPerformanceSeries({ trades: [], window, now })
+  const [trades, account] = await Promise.all([
+    prisma.tradeRecord.findMany({
+      where: { strategy_deployment_id: deployment.id, status: "closed" },
+      select: closedSelect,
+    }),
+    deployment.status === "active"
+      ? prisma.tradingAccount.findUnique({
+          where: { wallet_address: deployment.wallet_address.toLowerCase() },
+          select: { state_json: true },
+        })
+      : Promise.resolve(null),
+  ])
+  return buildPerformanceSeries({
+    trades: trades.map((trade) => ({
+      id: trade.id,
+      pnl: trade.pnl,
+      fees: trade.fees,
+      openedAt: trade.opened_at,
+      closedAt: trade.closed_at ?? trade.opened_at,
+    })),
+    equity: deployment.status === "active" ? readEquity(account?.state_json) : [],
+    startingEquity: deployment.budget_usd > 0 ? deployment.budget_usd : 500,
+    window,
+    now,
+    maxPoints: 90,
+  })
+}
+
 export async function getPublicStrategyProfile(
   slug: string,
   options: { window?: string | null; now?: Date } = {},
@@ -265,14 +504,75 @@ export async function getPublicStrategyProfile(
     entry = entries.get(row.id) ?? null
   }
 
+  const profileRow = {
+    id: row.id,
+    owner_address: row.owner_address,
+    competition_seat_id: row.competition_seat_id,
+  }
+  const [series, recentTrades] = entry
+    ? await Promise.all([
+        buildSeriesForDefinition(profileRow, window, now),
+        buildRecentTradesForDefinition(profileRow),
+      ])
+    : [null, [] as PublicStrategyTrade[]]
+
   return {
     definition,
     entry,
+    series,
+    recentTrades,
     window,
     methodology: PERFORMANCE_METHODOLOGY,
     disclaimer: LEADERBOARD_DISCLAIMER,
     generatedAt: now.toISOString(),
   }
+}
+
+async function resolveProfileDeploymentId(row: ProfileSeriesRow): Promise<string | null> {
+  if (row.owner_address.toLowerCase() === "platform") {
+    if (!row.competition_seat_id) return null
+    const seat = await prisma.strategyCompetitionSeat.findUnique({
+      where: { id: row.competition_seat_id },
+      select: { deployment_id: true },
+    })
+    return seat?.deployment_id ?? null
+  }
+  const deployment = await prisma.strategyDeployment.findFirst({
+    where: {
+      definition_id: row.id,
+      wallet_address: row.owner_address.toLowerCase(),
+      status: { in: ["active", "paused", "ended"] },
+    },
+    orderBy: { created_at: "desc" },
+    select: { id: true },
+  })
+  return deployment?.id ?? null
+}
+
+async function buildRecentTradesForDefinition(
+  row: ProfileSeriesRow,
+): Promise<PublicStrategyTrade[]> {
+  const deploymentId = await resolveProfileDeploymentId(row)
+  if (!deploymentId) return []
+  const rows = await prisma.tradeRecord.findMany({
+    where: { strategy_deployment_id: deploymentId },
+    orderBy: { opened_at: "desc" },
+    take: 12,
+    select: {
+      opened_at: true,
+      closed_at: true,
+      symbol: true,
+      side: true,
+      status: true,
+      size: true,
+      entry_price: true,
+      exit_price: true,
+      pnl: true,
+      fees: true,
+      reason: true,
+    },
+  })
+  return mapRecentTrades(rows)
 }
 
 /**
@@ -281,24 +581,37 @@ export async function getPublicStrategyProfile(
  * one exists; private/unlisted definitions are never listed.
  */
 export async function listPublicStrategyDirectory(
-  options: { window?: string | null; limit?: number | string | null; now?: Date } = {},
+  options: DirectoryQueryInput & { now?: Date } = {},
 ): Promise<PublicStrategyDirectory> {
   const now = options.now ?? new Date()
-  const window: PerformanceWindow = isPerformanceWindow(options.window) ? options.window : "30d"
-  const rawLimit =
-    options.limit === null || options.limit === undefined || options.limit === ""
-      ? Number.NaN
-      : Number(options.limit)
-  const limit = Number.isFinite(rawLimit) ? Math.min(60, Math.max(1, Math.round(rawLimit))) : 48
-  const rows = await prisma.strategyDefinition.findMany({
-    where: { visibility: "public", status: "active", owner_address: { not: "platform" } },
-    orderBy: { updated_at: "desc" },
-    take: limit,
-    include: {
-      forkedFrom: { select: { id: true, slug: true, name: true } },
-      _count: { select: { forks: true, revisions: true } },
-    },
-  })
+  const query = parseDirectoryQuery(options)
+  const where: Prisma.StrategyDefinitionWhereInput = {
+    visibility: "public",
+    status: "active",
+    owner_address: { not: "platform" },
+    ...(query.family ? { family: query.family } : {}),
+    ...(query.q
+      ? {
+          OR: [
+            { name: { contains: query.q, mode: "insensitive" } },
+            { summary: { contains: query.q, mode: "insensitive" } },
+            { thesis: { contains: query.q, mode: "insensitive" } },
+          ],
+        }
+      : {}),
+  }
+  const [rows, total] = await Promise.all([
+    prisma.strategyDefinition.findMany({
+      where,
+      orderBy: { updated_at: "desc" },
+      take: 200,
+      include: {
+        forkedFrom: { select: { id: true, slug: true, name: true } },
+        _count: { select: { forks: true, revisions: true } },
+      },
+    }),
+    prisma.strategyDefinition.count({ where }),
+  ])
   const entries = await buildOwnerDeploymentEntries(
     rows.map((row) => ({
       id: row.id,
@@ -310,16 +623,24 @@ export async function listPublicStrategyDirectory(
       family: row.family,
       version: row.version,
     })),
-    window,
+    query.window,
     now,
   )
-  return {
-    generatedAt: now.toISOString(),
-    window,
-    items: rows.map((row) => ({
+  const items = sortPublicDirectoryItems(
+    rows.map((row) => ({
       definition: toStrategyDefinitionView(row, null),
       entry: entries.get(row.id) ?? null,
     })),
+    query.sort,
+  ).slice(0, query.limit)
+  return {
+    generatedAt: now.toISOString(),
+    window: query.window,
+    q: query.q,
+    family: query.family,
+    sort: query.sort,
+    total,
+    items,
   }
 }
 
