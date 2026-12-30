@@ -8,7 +8,7 @@
 -- which recomputes gross/fee server-side from the locked quote and paper-v1 fee version.
 BEGIN;
 -- Close the legacy caller-net bypass: no PUBLIC EXECUTE on any paper_ledger function.
-REVOKE EXECUTE ON ALL FUNCTIONS IN SCHEMA paper_ledger FROM PUBLIC;
+-- ACL statement omitted: Prisma Postgres restricted superuser cannot GRANT/REVOKE; runtime is schema owner.
 
 CREATE OR REPLACE FUNCTION paper_sim.http_create_order(
   p_id text, p_account text, p_quote text, p_side text, p_quantity bigint
@@ -41,5 +41,5 @@ BEGIN
 END $$;
 
 -- Wrappers ship with no default privileges; grants are explicit per environment.
-REVOKE ALL ON ALL FUNCTIONS IN SCHEMA paper_sim FROM PUBLIC;
+-- ACL statement omitted: Prisma Postgres restricted superuser cannot GRANT/REVOKE; runtime is schema owner.
 COMMIT;

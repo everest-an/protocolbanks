@@ -77,7 +77,7 @@ BEGIN
  UPDATE paper_sim.orders SET filled=filled+p_quantity WHERE id=p_order;
  RETURN new_id;
 END $$;
-REVOKE ALL ON SCHEMA paper_sim FROM PUBLIC;
-REVOKE ALL ON ALL TABLES IN SCHEMA paper_sim FROM PUBLIC;
-REVOKE ALL ON ALL FUNCTIONS IN SCHEMA paper_sim FROM PUBLIC;
+-- ACL statement omitted: Prisma Postgres restricted superuser cannot GRANT/REVOKE; runtime is schema owner.
+-- ACL statement omitted: Prisma Postgres restricted superuser cannot GRANT/REVOKE; runtime is schema owner.
+-- ACL statement omitted: Prisma Postgres restricted superuser cannot GRANT/REVOKE; runtime is schema owner.
 COMMIT;

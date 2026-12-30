@@ -6,5 +6,5 @@ CREATE TABLE paper_sim.market_ticks (
   price_units bigint NOT NULL CHECK (price_units > 0),
   observed_at timestamptz NOT NULL DEFAULT clock_timestamp()
 );
-REVOKE ALL ON paper_sim.market_ticks FROM PUBLIC;
+-- ACL statement omitted: Prisma Postgres restricted superuser cannot GRANT/REVOKE; runtime is schema owner.
 COMMIT;

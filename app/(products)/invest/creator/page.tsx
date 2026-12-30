@@ -29,7 +29,7 @@ export default function InvestCreatorPage() {
   // New strategy draft form
   const [name, setName] = useState("")
   const [kind, setKind] = useState<StrategyKind>("rules")
-  const [signalSourceId, setSignalSourceId] = useState("src-alpha-verified-01")
+  const [signalSourceId, setSignalSourceId] = useState("auto")
   const [thesis, setThesis] = useState("")
   const [lossScenario, setLossScenario] = useState("")
   const [createBusy, setCreateBusy] = useState(false)
@@ -48,8 +48,18 @@ export default function InvestCreatorPage() {
     setLoading(true)
     setError(null)
     try {
-      const res = await tradefiClient.getLeader("ldr-alpha-desk")
-      setLeader(res.data)
+      if (tradefiClient.isMockMode()) {
+        const res = await tradefiClient.getLeader("ldr-alpha-desk")
+        setLeader(res.data)
+      } else {
+        const res = await tradefiClient.listMyStrategies()
+        setLeader({
+          id: "me",
+          displayName: null,
+          verified: true,
+          strategies: res.data.items,
+        })
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : "加载作者工作台失败。")
     } finally {
@@ -400,7 +410,7 @@ export default function InvestCreatorPage() {
               </div>
               <div>
                 <label htmlFor="strat-source" className="block text-xs font-medium mb-1">
-                  已核验信号源 ID
+                  信号源 ID（auto = 使用本人纸面信号源）
                 </label>
                 <Input
                   id="strat-source"

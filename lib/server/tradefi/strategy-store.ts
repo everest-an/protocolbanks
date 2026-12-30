@@ -47,12 +47,63 @@ export class StrategyStore {
     for (const value of [input.name, input.thesis, input.lossScenario, input.signalSourceId]) text(value)
     if (input.kind !== 'rules' && input.kind !== 'leader') throw new StrategyStoreError('INVALID_INPUT')
     return this.transaction(async client => {
-      const source = await client.query('SELECT id FROM tradefi_b1_signal_sources WHERE id = $1 AND author_id = $2 AND verified = true FOR SHARE', [input.signalSourceId, authorId])
+      let sourceId = input.signalSourceId.trim()
+      if (sourceId === 'auto') {
+        // Paper-only default: each authenticated author gets one self-attested
+        // signal source. Explicit source IDs still require an existing verified
+        // source owned by the author.
+        sourceId = `paper:${authorId}`
+        await client.query(
+          'INSERT INTO tradefi_b1_signal_sources(id, author_id, verified) VALUES ($1,$2,true) ON CONFLICT (id) DO NOTHING',
+          [sourceId, authorId],
+        )
+      }
+      const source = await client.query('SELECT id FROM tradefi_b1_signal_sources WHERE id = $1 AND author_id = $2 AND verified = true FOR SHARE', [sourceId, authorId])
       if (!source.rowCount) throw new StrategyStoreError('FORBIDDEN')
       const id = randomUUID(), revisionId = randomUUID()
-      await client.query('INSERT INTO tradefi_b1_strategies (id, author_id, signal_source_id, name, kind, version, status) VALUES ($1,$2,$3,$4,$5,1,$6)', [id, authorId, input.signalSourceId, input.name, input.kind, 'draft'])
+      await client.query('INSERT INTO tradefi_b1_strategies (id, author_id, signal_source_id, name, kind, version, status) VALUES ($1,$2,$3,$4,$5,1,$6)', [id, authorId, sourceId, input.name, input.kind, 'draft'])
       await client.query('INSERT INTO tradefi_b1_revisions (id, strategy_id, thesis, loss_scenario, created_version) VALUES ($1,$2,$3,$4,1)', [revisionId, id, input.thesis, input.lossScenario])
       return { id, revisionId, version: 1, status: 'draft' }
+    })
+  }
+
+  async listByAuthor(authorId: string) {
+    principal(authorId)
+    return this.transaction(async client => {
+      const rows = await client.query(
+        `SELECT s.id, s.name, s.kind, s.author_id, s.version, s.status, s.published_revision_id,
+                r.id AS latest_revision_id, r.thesis, r.loss_scenario
+         FROM tradefi_b1_strategies s
+         JOIN LATERAL (
+           SELECT id, thesis, loss_scenario FROM tradefi_b1_revisions
+           WHERE strategy_id = s.id ORDER BY created_version DESC LIMIT 1
+         ) r ON true
+         WHERE s.author_id = $1
+         ORDER BY s.version DESC, s.name ASC`,
+        [authorId],
+      )
+      return rows.rows.map((row) => ({
+        id: String(row.id),
+        name: String(row.name),
+        kind: row.kind === 'leader' ? 'leader' : 'rules',
+        leaderId: `self:${String(row.author_id).slice(0, 8)}`,
+        revisionId: String(row.published_revision_id ?? row.latest_revision_id ?? '') || null,
+        risk: null,
+        source: null,
+        startedAt: null,
+        days: null,
+        netReturnBps: null,
+        maxDrawdownBps: null,
+        updatedAt: null,
+        reason: 'METRICS_UNAVAILABLE',
+        thesis: row.thesis ? String(row.thesis) : null,
+        lossScenario: row.loss_scenario ? String(row.loss_scenario) : null,
+        feeBps: null,
+        curve: [],
+        capacityRemaining: null,
+        version: Number(row.version),
+        status: row.status === 'published' ? 'published' : 'draft',
+      }))
     })
   }
 

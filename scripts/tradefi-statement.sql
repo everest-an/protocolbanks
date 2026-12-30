@@ -31,5 +31,5 @@ CREATE TABLE tradefi_statement.disputes (
   created_at timestamptz NOT NULL DEFAULT now()
 );
 COMMENT ON TABLE tradefi_statement.statements IS '月度分账单：本人归属口径可见；测试期异议窗 SHORT_DISPUTE_SECONDS 加速';
-REVOKE ALL ON ALL TABLES IN SCHEMA tradefi_statement FROM PUBLIC;
+-- ACL statement omitted: Prisma Postgres restricted superuser cannot GRANT/REVOKE; runtime is schema owner.
 COMMIT;

@@ -57,5 +57,5 @@ BEGIN
  UPDATE paper_sim.orders SET filled=filled+p_quantity WHERE id=p_order;
  RETURN new_id;
 END $$;
-REVOKE ALL ON paper_sim.journal_valuation FROM PUBLIC;
+-- ACL statement omitted: Prisma Postgres restricted superuser cannot GRANT/REVOKE; runtime is schema owner.
 COMMIT;

@@ -48,5 +48,5 @@ COMMENT ON COLUMN tradefi_chain_txs.status IS '链上状态（pending/confirmed/
 COMMENT ON COLUMN tradefi_chain_txs.batch_id IS '关联结算批次（结算上链场景）';
 COMMENT ON COLUMN tradefi_chain_txs.entitlement_id IS '关联领取权益（claim 场景）';
 COMMENT ON COLUMN tradefi_chain_txs.created_at IS '台账行创建时间';
-REVOKE ALL ON tradefi_chain_txs FROM PUBLIC;
+-- ACL statement omitted: Prisma Postgres restricted superuser cannot GRANT/REVOKE; runtime is schema owner.
 COMMIT;

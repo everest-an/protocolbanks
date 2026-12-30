@@ -1,8 +1,9 @@
 import { createHash, randomUUID } from 'node:crypto'
-import { Pool, type PoolClient } from 'pg'
+import type { PoolClient } from 'pg'
 import { z } from 'zod'
 import { parseUnits, formatUnits } from './calculations'
 import { validateChannelRef } from './channels'
+import { getTradefiPool } from './db'
 
 const amount = z.string().regex(/^(0|[1-9]\d*)\.\d{6}$/)
 const schema = z.object({ revisionId: z.string().min(1).max(100), budget: amount, symbol: z.literal('BTC/USDT'), maxOrder: amount, maxPosition: amount, maxSlippageBps: z.number().int().min(0).max(10000), lossLimitBps: z.number().int().min(1).max(10000), entry: z.literal('next_signal') }).strict()
@@ -17,10 +18,12 @@ export function followRequestHash(input: unknown): string {
   const canonical = (value: unknown): unknown => Array.isArray(value) ? value.map(canonical) : value && typeof value === 'object' ? Object.fromEntries(Object.entries(value).sort(([a], [b]) => a.localeCompare(b)).map(([k, v]) => [k, canonical(v)])) : value
   return createHash('sha256').update(JSON.stringify(canonical(input))).digest('hex')
 }
-const globalPool = globalThis as typeof globalThis & { tradefiFollowPool?: Pool }
 export function pool() {
-  if (!process.env.DATABASE_URL) throw new Error('DATABASE_UNAVAILABLE')
-  return globalPool.tradefiFollowPool ??= new Pool({ connectionString: process.env.DATABASE_URL, max: 5 })
+  try {
+    return getTradefiPool('follows')
+  } catch {
+    throw new Error('DATABASE_UNAVAILABLE')
+  }
 }
 export class FollowError extends Error { constructor(public code: string) { super(code) } }
 export async function transaction<T>(fn: (client: PoolClient) => Promise<T>) {
@@ -37,11 +40,21 @@ async function idempotent<T>(c: PoolClient, owner: string, route: string, key: s
   return result
 }
 export async function subject(c: PoolClient, owner: string) { await c.query("SELECT set_config('tradefi.subject',$1,true)", [owner]) }
+export const STARTING_PAPER_BUDGET = '1000.000000'
+export async function ensurePaperBudgetAccount(c: PoolClient, owner: string) {
+  await subject(c, owner)
+  // Paper account is provisioned once per authenticated user, then only the
+  // trusted budget functions move reservations; no top-up endpoint exists.
+  await c.query(
+    'INSERT INTO tradefi_budget.accounts(owner_id,cash) VALUES ($1,$2::numeric) ON CONFLICT (owner_id) DO NOTHING',
+    [owner, STARTING_PAPER_BUDGET],
+  )
+}
 export async function previewFollow(owner: string, key: string, config: FollowConfig) {
   return transaction(c => idempotent(c, owner, 'preview', key, config, async () => {
     const strategy = await c.query("SELECT id,name FROM tradefi_b1_strategies WHERE status='published' AND published_revision_id::text=$1", [config.revisionId])
     if (!strategy.rowCount) throw new FollowError('STRATEGY_NOT_FOUND')
-    await subject(c, owner)
+    await ensurePaperBudgetAccount(c, owner)
     const account = await c.query('SELECT available_cash FROM tradefi_budget.portfolio()')
     if (!account.rowCount) throw new FollowError('ACCOUNT_NOT_FOUND')
     if (parseUnits(account.rows[0].available_cash.includes('.') ? account.rows[0].available_cash.padEnd(account.rows[0].available_cash.indexOf('.') + 7, '0') : account.rows[0].available_cash + '.000000', 6) < parseUnits(config.budget, 6)) throw new FollowError('BUDGET_EXCEEDED')

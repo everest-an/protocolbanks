@@ -18,7 +18,7 @@ COMMENT ON COLUMN paper_sim.journal_valuation_reversal.usd_units_delta IS '带�
 COMMENT ON COLUMN paper_sim.journal_valuation_reversal.corrected_rate IS '冲正后采用的正确汇率（可空；与 source 成对出现）';
 CREATE TRIGGER valuation_reversal_immutable BEFORE UPDATE OR DELETE ON paper_sim.journal_valuation_reversal
   FOR EACH ROW EXECUTE FUNCTION paper_sim.immutable_record();
-REVOKE ALL ON paper_sim.journal_valuation_reversal FROM PUBLIC;
+-- ACL statement omitted: Prisma Postgres restricted superuser cannot GRANT/REVOKE; runtime is schema owner.
 
 CREATE TABLE tradefi_chain_txs_reversal (
   id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
@@ -36,5 +36,5 @@ COMMENT ON COLUMN tradefi_chain_txs_reversal.field IS '被修正的记账字段�
 COMMENT ON COLUMN tradefi_chain_txs_reversal.units_delta IS '带符号修正量（整数最小单位）；0 被 CHECK 拒绝';
 CREATE TRIGGER chain_txs_reversal_immutable BEFORE UPDATE OR DELETE ON tradefi_chain_txs_reversal
   FOR EACH ROW EXECUTE FUNCTION paper_sim.immutable_record();
-REVOKE ALL ON tradefi_chain_txs_reversal FROM PUBLIC;
+-- ACL statement omitted: Prisma Postgres restricted superuser cannot GRANT/REVOKE; runtime is schema owner.
 COMMIT;

@@ -89,6 +89,10 @@
     {
       "path": "/api/cron/strategy-competition",
       "schedule": "5 5 * * *"
+    },
+    {
+      "path": "/api/cron/tradefi-market-tick",
+      "schedule": "* * * * *"
     }
   ]
 }

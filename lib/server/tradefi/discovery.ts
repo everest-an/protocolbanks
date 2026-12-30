@@ -1,9 +1,7 @@
-import { Pool } from 'pg'
+import { getTradefiPool } from './db'
 
-const globalPool = globalThis as typeof globalThis & { tradefiDiscoveryPool?: Pool }
 function pool() {
-  if (!process.env.DATABASE_URL) throw new Error('Database unavailable')
-  return globalPool.tradefiDiscoveryPool ??= new Pool({ connectionString: process.env.DATABASE_URL, max: 5 })
+  return getTradefiPool('discovery')
 }
 
 export function parseDiscoveryQuery(params: URLSearchParams) {
