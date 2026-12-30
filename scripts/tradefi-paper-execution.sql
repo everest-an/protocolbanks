@@ -162,9 +162,7 @@ BEGIN
   RETURN new_id;
 END $$;
 
-REVOKE ALL ON SCHEMA tradefi_execution FROM PUBLIC;
-REVOKE ALL ON ALL TABLES IN SCHEMA tradefi_execution FROM PUBLIC;
-REVOKE ALL ON ALL FUNCTIONS IN SCHEMA tradefi_execution FROM PUBLIC;
-GRANT USAGE ON SCHEMA tradefi_execution TO PUBLIC;
-GRANT EXECUTE ON FUNCTION tradefi_execution.bind_follow(text,text), tradefi_execution.place_order(text,text,text,bigint,text,bigint,bigint,bigint,integer), tradefi_execution.record_fill(text,text,text,text,text,bigint,bigint,bigint) TO PUBLIC;
+-- ACL statement omitted: Prisma Postgres restricted superuser cannot GRANT/REVOKE; runtime is schema owner.
+-- ACL statement omitted: Prisma Postgres restricted superuser cannot GRANT/REVOKE; runtime is schema owner.
+-- ACL statement omitted: Prisma Postgres restricted superuser cannot GRANT/REVOKE; runtime is schema owner.
 COMMIT;

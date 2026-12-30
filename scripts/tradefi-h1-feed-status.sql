@@ -12,5 +12,5 @@ CREATE TABLE IF NOT EXISTS paper_sim.feed_status (
   updated_at timestamptz NOT NULL DEFAULT now()
 );
 COMMENT ON TABLE paper_sim.feed_status IS '行情喂价进程状态：live/degraded/stopped；degraded 期间零新报价，价格缺口如实留白';
-REVOKE ALL ON paper_sim.feed_status FROM PUBLIC;
+-- ACL statement omitted: Prisma Postgres restricted superuser cannot GRANT/REVOKE; runtime is schema owner.
 COMMIT;

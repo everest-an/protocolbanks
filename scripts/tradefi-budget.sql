@@ -98,10 +98,9 @@ SET search_path = pg_catalog, tradefi_budget AS $$
   SELECT f.* FROM tradefi_budget.follows f
   WHERE f.owner_id=nullif(current_setting('tradefi.subject',true),'')
 $$;
-REVOKE ALL ON SCHEMA tradefi_budget FROM PUBLIC;
-REVOKE ALL ON ALL TABLES IN SCHEMA tradefi_budget FROM PUBLIC;
-REVOKE ALL ON ALL FUNCTIONS IN SCHEMA tradefi_budget FROM PUBLIC;
-GRANT USAGE ON SCHEMA tradefi_budget TO PUBLIC;
-GRANT EXECUTE ON FUNCTION tradefi_budget.reserve(text,text,text,text,numeric),
-  tradefi_budget.portfolio(),tradefi_budget.my_follows() TO PUBLIC;
+-- ACL statement omitted: Prisma Postgres restricted superuser cannot GRANT/REVOKE; runtime is schema owner.
+-- ACL statement omitted: Prisma Postgres restricted superuser cannot GRANT/REVOKE; runtime is schema owner.
+-- ACL statement omitted: Prisma Postgres restricted superuser cannot GRANT/REVOKE; runtime is schema owner.
+-- Runtime connects as the schema owner/trusted service role; never grant
+-- subject-GUC functions to PUBLIC.
 COMMIT;

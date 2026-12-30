@@ -345,6 +345,18 @@ export const tradefiClient = {
     return envelope
   },
 
+  async listMyStrategies(): Promise<ApiEnvelope<ApiListData<StrategyDetail>>> {
+    if (isTradefiMockEnabled()) {
+      const res = await mockTradefiAdapter.getLeader("ldr-alpha-desk")
+      return {
+        ...res,
+        data: { items: (res.data.strategies ?? []) as StrategyDetail[], nextCursor: null },
+      }
+    }
+    const { envelope } = await liveFetch<ApiListData<StrategyDetail>>("/strategies/mine")
+    return envelope
+  },
+
   async createStrategy(params: {
     name: string
     kind: StrategyKind

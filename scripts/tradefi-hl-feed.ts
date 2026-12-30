@@ -18,8 +18,11 @@ const intervalMs = Number(process.env.TRADEFI_HL_FEED_INTERVAL_MS || 10000)
 const BASE_BACKOFF_MS = 2000, MAX_BACKOFF_MS = 60000
 const SCALE = 1000000n // 引擎价标度：100000 USDT/BTC → 100000000000（与既有 tick 一致）
 
-if (!process.env.DATABASE_URL) { console.error('DATABASE_URL required'); process.exit(2) }
-const pool = new Pool({ connectionString: process.env.DATABASE_URL })
+const dbUrl = [process.env.TRADEFI_DATABASE_URL, process.env.DIRECT_DATABASE_URL, process.env.DATABASE_URL]
+  .map((value) => value?.trim())
+  .find((value): value is string => Boolean(value && /^postgres(ql)?:\/\//i.test(value)))
+if (!dbUrl) { console.error('TRADEFI_DATABASE_URL or DIRECT_DATABASE_URL required (direct postgres URL)'); process.exit(2) }
+const pool = new Pool({ connectionString: dbUrl })
 
 function parsePriceUnits(raw: string): bigint {
   // 十进制字符串 → 1e6 整数单位；超 6 位小数截断（floor），无浮点。

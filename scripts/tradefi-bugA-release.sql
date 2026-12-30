@@ -30,7 +30,7 @@ BEGIN
   UPDATE tradefi_budget.follows SET released_budget = budget WHERE id = p_id;
   RETURN rel.budget;
 END $$;
-REVOKE ALL ON FUNCTION tradefi_budget.release(text) FROM PUBLIC;
+-- ACL statement omitted: Prisma Postgres restricted superuser cannot GRANT/REVOKE; runtime is schema owner.
 
 -- portfolio()：reserved/available 排除已释放行（其余逐字保留）
 CREATE OR REPLACE FUNCTION tradefi_budget.portfolio()
