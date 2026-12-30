@@ -128,7 +128,7 @@ export function useInvoice(walletAddress?: string | null) {
    * Mark invoice as paid
    */
   const markAsPaid = useCallback(
-    async (invoiceId: string, txHash: string, paidBy: string): Promise<boolean> => {
+    async (invoiceId: string, txHash: string, paidBy: string, signature?: string): Promise<boolean> => {
       setIsLoading(true)
       setError(null)
 
@@ -141,6 +141,7 @@ export function useInvoice(walletAddress?: string | null) {
             status: "paid",
             txHash,
             paidBy,
+            ...(signature ? { signature } : {}),
           }),
         })
 
@@ -176,7 +177,7 @@ export function useInvoice(walletAddress?: string | null) {
    * Cancel an invoice
    */
   const cancelInvoice = useCallback(
-    async (invoiceId: string): Promise<boolean> => {
+    async (invoiceId: string, signature?: string): Promise<boolean> => {
       setIsLoading(true)
       setError(null)
 
@@ -187,6 +188,7 @@ export function useInvoice(walletAddress?: string | null) {
           body: JSON.stringify({
             invoiceId,
             status: "cancelled",
+            ...(signature ? { signature } : {}),
           }),
         })
 

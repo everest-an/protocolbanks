@@ -31,6 +31,15 @@ function generateSignature(data: string): string {
   return crypto.createHmac("sha256", getPaymentLinkSecret()).update(data).digest("hex").slice(0, 16)
 }
 
+function signatureMatches(supplied: unknown, expected: unknown): boolean {
+  if (typeof supplied !== "string" || typeof expected !== "string" || !expected) return false
+  const a = Buffer.from(supplied, "utf8")
+  const b = Buffer.from(expected, "utf8")
+  return a.length === b.length && crypto.timingSafeEqual(a, b)
+}
+
+const INVOICE_STATUSES = new Set(["pending", "paid", "expired", "cancelled"])
+
 export const POST = withAuth(async (request: NextRequest, callerAddress: string) => {
   try {
     const body = await request.json()
@@ -79,7 +88,10 @@ export const POST = withAuth(async (request: NextRequest, callerAddress: string)
         });
     } catch (err: any) {
         console.warn("[API] Prisma Create Error:", err.message);
-        // Fallback for demo
+        if (process.env.NODE_ENV === "production") {
+          return NextResponse.json({ error: "Failed to create invoice" }, { status: 500 })
+        }
+        // Fallback for local demo only
         invoice = {
             id: crypto.randomUUID(),
             invoice_id: invoiceId,
@@ -145,10 +157,8 @@ export async function GET(request: NextRequest) {
         return NextResponse.json({ error: "Invoice not found" }, { status: 404 })
     }
 
-    // Security: Verify signature matches the invoice
-    // This ensures only people with the full link (containing the signature) can view it.
-    // It is tamper-proof because the signature was generated using the secret key at creation.
-    if (invoice.signature && invoice.signature !== signature) {
+    // Security: the signed link signature is the read capability for an invoice.
+    if (!signatureMatches(signature, invoice.signature)) {
         return NextResponse.json({ error: "Invalid signature" }, { status: 403 })
     }
 
@@ -162,22 +172,48 @@ export async function GET(request: NextRequest) {
 export const PATCH = withAuth(async (request: NextRequest, callerAddress: string) => {
   try {
     const body = await request.json()
-    const { invoiceId, status, txHash, paidBy } = body
+    const { invoiceId, status, txHash, paidBy, signature: bodySignature } = body
 
-    if (!invoiceId || !status) {
+    if (!invoiceId || typeof invoiceId !== "string" || !status || typeof status !== "string") {
       return NextResponse.json({ error: "Invoice ID and status required" }, { status: 400 })
     }
+    if (!INVOICE_STATUSES.has(status)) {
+      return NextResponse.json({ error: "Invalid invoice status" }, { status: 400 })
+    }
+    const existing = await prisma.invoice.findUnique({ where: { invoice_id: invoiceId } })
+    if (!existing) {
+      return NextResponse.json({ error: "Invoice not found" }, { status: 404 })
+    }
+    // The signed invoice link signature is the capability to mutate status;
+    // otherwise any authenticated wallet could mark any invoice paid by ID.
+    const suppliedSignature =
+      typeof bodySignature === "string"
+        ? bodySignature
+        : new URL(request.url).searchParams.get("sig")
+    if (!signatureMatches(suppliedSignature, existing.signature)) {
+      return NextResponse.json({ error: "Invoice signature required" }, { status: 403 })
+    }
 
-    const updateData: any = {
+    const updateData: { status: string; tx_hash?: string; customer_wallet?: string; paid_at?: Date } = {
       status,
     }
 
-    if (txHash) updateData.tx_hash = txHash
+    if (txHash !== undefined && txHash !== null && txHash !== "") {
+      if (typeof txHash !== "string" || !/^0x[a-fA-F0-9]{64}$/.test(txHash)) {
+        return NextResponse.json({ error: "Invalid transaction hash" }, { status: 400 })
+      }
+      updateData.tx_hash = txHash
+    }
     // The Invoice model has no `paid_by` column: writing one makes Prisma reject
     // the whole update ("Unknown argument `paid_by`") and the endpoint answers
     // 500 — i.e. marking an invoice paid failed for any caller that supplied the
     // payer. The payer address belongs on `customer_wallet`.
-    if (paidBy) updateData.customer_wallet = paidBy
+    if (paidBy !== undefined && paidBy !== null && paidBy !== "") {
+      if (typeof paidBy !== "string" || paidBy.length > 128) {
+        return NextResponse.json({ error: "Invalid payer" }, { status: 400 })
+      }
+      updateData.customer_wallet = paidBy
+    }
     if (status === "paid") updateData.paid_at = new Date()
 
     const invoice = await prisma.invoice.update({

@@ -40,9 +40,11 @@ setInterval(() => {
 export function createRateLimiter(config: RateLimitConfig) {
   return {
     check(request: NextRequest): { error: NextResponse | null; remaining: number } {
-      const identifier = request.headers.get('x-wallet-address')
-        || request.headers.get('x-user-address')
-        || request.headers.get('x-forwarded-for')
+      // Never key on client-asserted wallet headers: an attacker could rotate
+      // x-wallet-address per request to bypass the limiter. Use the platform IP
+      // headers only.
+      const identifier = request.headers.get('x-real-ip')
+        || request.headers.get('x-forwarded-for')?.split(',')[0]?.trim()
         || 'anonymous'
 
       const key = `${request.nextUrl.pathname}:${identifier}`

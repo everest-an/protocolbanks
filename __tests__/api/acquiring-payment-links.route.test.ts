@@ -71,7 +71,7 @@ describe("/api/acquiring/payment-links", () => {
       recipient_address: WALLET,
       status: "active",
     })
-    prismaMock.paymentLink.findUnique.mockResolvedValue({ link_id: "PL-TEST" })
+    prismaMock.paymentLink.findUnique.mockResolvedValue({ link_id: "PL-TEST", signature: "sig-test" })
     prismaMock.paymentLink.findMany.mockResolvedValue([{ link_id: "PL-TEST" }])
     prismaMock.paymentLink.count.mockResolvedValue(1)
     prismaMock.paymentLink.update.mockResolvedValue({ link_id: "PL-TEST", status: "paused" })
@@ -108,17 +108,41 @@ describe("/api/acquiring/payment-links", () => {
     expect(prismaMock.paymentLink.create).toHaveBeenCalled()
   })
 
-  it("GET returns single link by linkId", async () => {
-    const request = makeRequest("GET", "http://localhost/api/acquiring/payment-links?linkId=PL-TEST")
+  it("GET returns a safe public projection for a single link without its signature", async () => {
+    const request = makeRequest(
+      "GET",
+      "http://localhost/api/acquiring/payment-links?linkId=PL-TEST",
+      undefined,
+      false
+    )
 
     const response = await GET(request as any)
+    const body = await response.json()
     expect(response.status).toBe(200)
+    expect(body.link_id).toBe("PL-TEST")
+    expect(body.signature).toBeUndefined()
     expect(prismaMock.paymentLink.findUnique).toHaveBeenCalledWith({ where: { link_id: "PL-TEST" } })
   })
 
-  it("PATCH updates link", async () => {
+  it("GET list requires authentication", async () => {
+    const request = makeRequest("GET", "http://localhost/api/acquiring/payment-links", undefined, false)
+    const response = await GET(request as any)
+    expect(response.status).toBe(401)
+  })
+
+  it("PATCH requires the link signature capability and updates allowed fields", async () => {
+    const denied = await PATCH(
+      makeRequest("PATCH", "http://localhost/api/acquiring/payment-links", {
+        linkId: "PL-TEST",
+        status: "paused",
+      }) as any
+    )
+    expect(denied.status).toBe(403)
+    expect(prismaMock.paymentLink.update).not.toHaveBeenCalled()
+
     const request = makeRequest("PATCH", "http://localhost/api/acquiring/payment-links", {
       linkId: "PL-TEST",
+      signature: "sig-test",
       status: "paused",
     })
 
@@ -130,8 +154,17 @@ describe("/api/acquiring/payment-links", () => {
     expect(prismaMock.paymentLink.update).toHaveBeenCalled()
   })
 
-  it("DELETE removes link", async () => {
-    const request = makeRequest("DELETE", "http://localhost/api/acquiring/payment-links?linkId=PL-TEST")
+  it("DELETE requires the link signature capability", async () => {
+    const denied = await DELETE(
+      makeRequest("DELETE", "http://localhost/api/acquiring/payment-links?linkId=PL-TEST") as any
+    )
+    expect(denied.status).toBe(403)
+    expect(prismaMock.paymentLink.delete).not.toHaveBeenCalled()
+
+    const request = makeRequest(
+      "DELETE",
+      "http://localhost/api/acquiring/payment-links?linkId=PL-TEST&sig=sig-test"
+    )
 
     const response = await DELETE(request as any)
     const body = await response.json()

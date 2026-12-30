@@ -108,7 +108,12 @@ export async function middleware(request: NextRequest) {
   }
 
   const response = NextResponse.next({ request: { headers: requestHeaders } })
-  const ip = request.headers.get("x-forwarded-for")?.split(",")[0] || "unknown"
+  // Prefer the platform-set x-real-ip over the first x-forwarded-for entry,
+  // which a client can supply unless the edge proxy overwrites it.
+  const ip =
+    request.headers.get("x-real-ip") ||
+    request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
+    "unknown"
   const path = request.nextUrl.pathname
 
   // Add security headers to all responses

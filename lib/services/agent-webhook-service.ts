@@ -306,6 +306,7 @@ export class AgentWebhookService {
           },
           body: payload,
           signal: controller.signal,
+          redirect: 'manual',
         })
 
         clearTimeout(timeoutId)

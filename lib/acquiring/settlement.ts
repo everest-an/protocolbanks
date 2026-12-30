@@ -55,6 +55,7 @@ async function notifyMerchant(order: {
       },
       body: payload,
       signal: AbortSignal.timeout(10000),
+      redirect: "manual",
     })
   } catch (error) {
     console.error("[Acquiring] Webhook delivery failed:", error)

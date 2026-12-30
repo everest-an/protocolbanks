@@ -166,8 +166,8 @@ export function checkAllowedIP(apiKey: APIKey, request: NextRequest): boolean {
     return true; // No IP restrictions
   }
 
-  const clientIP = request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() 
-    || request.headers.get('x-real-ip')
+  const clientIP = request.headers.get('x-real-ip')?.trim()
+    || request.headers.get('x-forwarded-for')?.split(',')[0]?.trim()
     || 'unknown';
 
   return apiKey.allowed_ips.includes(clientIP);
@@ -299,11 +299,101 @@ export async function logAPIKeyUsage(
     method: request.method,
     status_code: statusCode,
     response_time_ms: responseTimeMs,
-    ip_address: request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() 
-      || request.headers.get('x-real-ip') 
+    ip_address: request.headers.get('x-real-ip')?.trim()
+      || request.headers.get('x-forwarded-for')?.split(',')[0]?.trim()
       || undefined,
     user_agent: request.headers.get('user-agent') || undefined,
   });
+}
+
+// ============================================
+// Per-key rate limiting
+// ============================================
+
+interface APIKeyRateWindow {
+  minuteStart: number;
+  minuteCount: number;
+  dayStart: number;
+  dayCount: number;
+}
+
+const MINUTE_MS = 60_000;
+const DAY_MS = 86_400_000;
+const apiKeyRateWindows = new Map<string, APIKeyRateWindow>();
+
+export interface APIKeyRateLimitResult {
+  allowed: boolean;
+  remainingMinute: number;
+  remainingDay: number;
+  retryAfterSeconds: number;
+}
+
+/**
+ * Enforce the per-key limits stored on ApiKey. This is an in-process fixed
+ * window: it blocks a single noisy key per instance, while a distributed
+ * limiter (Redis/DB) is still recommended for multi-instance guarantees.
+ */
+export function checkAPIKeyRateLimit(
+  apiKey: Pick<APIKey, 'id' | 'rate_limit_per_minute' | 'rate_limit_per_day'>,
+  now: number = Date.now()
+): APIKeyRateLimitResult {
+  const minuteLimit = Math.max(1, Math.floor(Number(apiKey.rate_limit_per_minute) || 60));
+  const dayLimit = Math.max(1, Math.floor(Number(apiKey.rate_limit_per_day) || 10000));
+  const minuteStart = Math.floor(now / MINUTE_MS) * MINUTE_MS;
+  const dayStart = Math.floor(now / DAY_MS) * DAY_MS;
+
+  let entry = apiKeyRateWindows.get(apiKey.id);
+  if (!entry) {
+    entry = { minuteStart, minuteCount: 0, dayStart, dayCount: 0 };
+    apiKeyRateWindows.set(apiKey.id, entry);
+  }
+  if (entry.minuteStart !== minuteStart) {
+    entry.minuteStart = minuteStart;
+    entry.minuteCount = 0;
+  }
+  if (entry.dayStart !== dayStart) {
+    entry.dayStart = dayStart;
+    entry.dayCount = 0;
+  }
+
+  if (entry.minuteCount >= minuteLimit) {
+    return {
+      allowed: false,
+      remainingMinute: 0,
+      remainingDay: Math.max(0, dayLimit - entry.dayCount),
+      retryAfterSeconds: Math.max(1, Math.ceil((minuteStart + MINUTE_MS - now) / 1000)),
+    };
+  }
+  if (entry.dayCount >= dayLimit) {
+    return {
+      allowed: false,
+      remainingMinute: Math.max(0, minuteLimit - entry.minuteCount),
+      remainingDay: 0,
+      retryAfterSeconds: Math.max(1, Math.ceil((dayStart + DAY_MS - now) / 1000)),
+    };
+  }
+
+  entry.minuteCount++;
+  entry.dayCount++;
+
+  // Bound memory if a deployment sees many distinct keys.
+  if (apiKeyRateWindows.size > 5000) {
+    for (const [key, window] of apiKeyRateWindows) {
+      if (window.dayStart !== dayStart) apiKeyRateWindows.delete(key);
+    }
+  }
+
+  return {
+    allowed: true,
+    remainingMinute: Math.max(0, minuteLimit - entry.minuteCount),
+    remainingDay: Math.max(0, dayLimit - entry.dayCount),
+    retryAfterSeconds: 0,
+  };
+}
+
+/** Test helper: clear in-memory per-key rate windows. */
+export function _resetAPIKeyRateLimits(): void {
+  apiKeyRateWindows.clear();
 }
 
 // ============================================
@@ -333,6 +423,19 @@ export function withAPIKeyAuth(
     // If API key auth succeeded, attach to request
     const authenticatedRequest = request as AuthenticatedRequest;
     if (authResult.authenticated && authResult.apiKey) {
+      const rate = checkAPIKeyRateLimit(authResult.apiKey);
+      if (!rate.allowed) {
+        return NextResponse.json(
+          { error: 'Rate limit exceeded', retryAfter: rate.retryAfterSeconds },
+          {
+            status: 429,
+            headers: {
+              'Retry-After': String(rate.retryAfterSeconds),
+              'X-RateLimit-Remaining': '0',
+            },
+          }
+        );
+      }
       authenticatedRequest.apiKey = authResult.apiKey;
       authenticatedRequest.ownerAddress = authResult.ownerAddress;
       authenticatedRequest.authMethod = 'api_key';
