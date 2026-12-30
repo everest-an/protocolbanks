@@ -24,8 +24,9 @@ interface WindowEntry {
 
 const windows = new Map<string, WindowEntry>()
 
-// Periodic cleanup every 5 minutes
-setInterval(() => {
+// Periodic cleanup every 5 minutes. Do not keep the process alive solely for
+// this timer (important for unit tests, scripts and serverless teardown).
+const cleanupTimer = setInterval(() => {
   const now = Date.now()
   for (const [key, entry] of windows) {
     if (now > entry.resetAt) {
@@ -33,6 +34,7 @@ setInterval(() => {
     }
   }
 }, 300000)
+cleanupTimer.unref?.()
 
 /**
  * Create a rate limiter for a specific endpoint group
