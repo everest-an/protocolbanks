@@ -1,17 +1,20 @@
 /**
  * Shared API Route Authentication
- * Extracts owner/wallet address from request using:
- * 0. Authorization: Bearer <JWT> header (AI agents via SIWE)
- * 1. x-wallet-address header (primary – set by client-side authenticated fetch)
- * 2. Wallet query parameter (secondary – for simple GET requests)
  *
- * Access policy:
- * - Logged-in (wallet present): real mode
- * - Guest (no wallet): demo/test mode
+ * Resolves the caller's wallet address from a verifiable credential only:
+ * 0. Authorization: Bearer <JWT> header (AI agents / wallet users via SIWE)
+ * 1. httpOnly session cookie (email / OAuth users with an embedded wallet)
+ *
+ * SECURITY: client-supplied `x-wallet-address`, `x-user-address` and the
+ * `?wallet=` query parameter are NOT authentication. They used to be trusted
+ * here, which let any caller claim an arbitrary wallet. This helper is kept for
+ * access-mode selection (Rango demo vs real) and must never be used for
+ * authorization.
  */
 
 import { type NextRequest } from 'next/server'
 import { verifyJwt } from '@/lib/auth/jwt'
+import { verifySession } from '@/lib/auth/session'
 
 function isEvmAddress(address: string): boolean {
   return /^0x[a-fA-F0-9]{40}$/i.test(address)
@@ -30,6 +33,7 @@ function normalizeAddress(address: string): string {
   return isEvmAddress(address) ? address.toLowerCase() : address
 }
 
+/** Non-security UI hint only; never use to bypass payment or authentication. */
 export function isTestModeRequest(request: NextRequest): boolean {
   return request.headers.get('x-test-mode') === 'true'
 }
@@ -40,37 +44,27 @@ export async function getRequestAccessMode(request: NextRequest): Promise<'demo'
 }
 
 export async function getAuthenticatedAddress(request: NextRequest): Promise<string | null> {
-  // Priority 0: Bearer JWT token (AI agents authenticated via SIWE)
+  // 1. Bearer JWT (SIWE-issued)
   const authHeader = request.headers.get('authorization')
   if (authHeader?.startsWith('Bearer ')) {
     try {
-      const token = authHeader.slice(7)
-      const payload = await verifyJwt(token)
+      const payload = await verifyJwt(authHeader.slice(7))
       if (payload?.sub && isSupportedAddress(payload.sub)) {
         return normalizeAddress(payload.sub)
       }
     } catch {
-      // JWT verification failed — fall through to other methods
+      // Invalid/expired JWT — fall through to the session cookie.
     }
   }
 
-  // Primary: x-wallet-address header (set by createAuthenticatedFetch / authHeaders)
-  const walletHeader = request.headers.get('x-wallet-address')
-  if (isSupportedAddress(walletHeader)) {
-    return normalizeAddress(walletHeader)
-  }
-
-  // Backward compatibility: legacy x-user-address header used by older routes
-  const legacyUserHeader = request.headers.get('x-user-address')
-  if (isSupportedAddress(legacyUserHeader)) {
-    return normalizeAddress(legacyUserHeader)
-  }
-
-  // Secondary: wallet query parameter (for GET requests that pass ?wallet=...)
-  const { searchParams } = new URL(request.url)
-  const walletParam = searchParams.get('wallet')
-  if (isSupportedAddress(walletParam)) {
-    return normalizeAddress(walletParam)
+  // 2. httpOnly session cookie (email / OAuth users)
+  try {
+    const session = await verifySession()
+    if (session?.walletAddress && isSupportedAddress(session.walletAddress)) {
+      return normalizeAddress(session.walletAddress)
+    }
+  } catch {
+    // cookies() unavailable outside a request scope (e.g. unit tests).
   }
 
   return null

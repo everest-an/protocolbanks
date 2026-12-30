@@ -8,20 +8,32 @@
  * Events: "view", "click", "payment"
  */
 
+import crypto from "node:crypto"
 import { type NextRequest, NextResponse } from "next/server"
 import { prisma } from "@/lib/prisma"
+
+function signatureMatches(supplied: unknown, expected: unknown): boolean {
+  if (typeof supplied !== "string" || typeof expected !== "string" || !expected) return false
+  const a = Buffer.from(supplied, "utf8")
+  const b = Buffer.from(expected, "utf8")
+  return a.length === b.length && crypto.timingSafeEqual(a, b)
+}
 
 export async function POST(request: NextRequest) {
   try {
     const body = await request.json()
     const { linkId, event, txHash, amount, payer } = body
 
-    if (!linkId || !event) {
-      return NextResponse.json({ error: "linkId and event required" }, { status: 400 })
+    if (typeof linkId !== "string" || !linkId || !["view", "click", "payment"].includes(event)) {
+      return NextResponse.json({ error: "linkId and valid event required" }, { status: 400 })
     }
 
-    const ipAddress = request.headers.get("x-forwarded-for") || request.headers.get("x-real-ip")
+    const ipAddress = request.headers.get("x-real-ip") || request.headers.get("x-forwarded-for")
     const userAgent = request.headers.get("user-agent")
+    const link = await prisma.paymentLink.findUnique({ where: { link_id: linkId } })
+    if (!link) {
+      return NextResponse.json({ error: "Payment link not found" }, { status: 404 })
+    }
 
     if (event === "view" || event === "click") {
       // Record view/click event
@@ -53,35 +65,29 @@ export async function POST(request: NextRequest) {
     }
 
     if (event === "payment") {
-      // Update payment link stats
-      try {
-        await prisma.paymentLink.update({
-          where: { link_id: linkId },
-          data: {
-            total_payments: { increment: 1 },
-            total_amount: { increment: parseFloat(amount) || 0 },
-            updated_at: new Date(),
-          },
-        })
-      } catch {
-        console.log(`[PaymentLink] Payment: ${linkId} - ${amount} - ${txHash}`)
+      // A client-reported payment is not trusted for counters: without a
+      // verified on-chain transfer it is stored as an unverified report only.
+      if (typeof txHash !== "string" || !/^0x[a-fA-F0-9]{64}$/.test(txHash)) {
+        return NextResponse.json({ error: "A valid transaction hash is required" }, { status: 400 })
       }
-
-      // Record the payment event
+      const reportedAmount = Number.parseFloat(String(amount))
+      if (!Number.isFinite(reportedAmount) || reportedAmount <= 0) {
+        return NextResponse.json({ error: "A valid amount is required" }, { status: 400 })
+      }
       try {
         await prisma.paymentLinkEvent.create({
           data: {
             link_id: linkId,
-            event_type: "payment",
+            event_type: "payment_reported",
             tx_hash: txHash,
-            amount: parseFloat(amount) || 0,
-            payer_address: payer,
+            amount: reportedAmount,
+            payer_address: typeof payer === "string" ? payer.slice(0, 128) : null,
             ip_address: ipAddress,
             user_agent: userAgent,
           },
         })
       } catch {
-        console.log(`[PaymentLink] Payment event: ${linkId} - ${amount} - ${txHash}`)
+        console.log(`[PaymentLink] Payment report: ${linkId} - ${reportAmountLabel(reportedAmount)} - ${txHash}`)
       }
     }
 
@@ -92,6 +98,10 @@ export async function POST(request: NextRequest) {
   }
 }
 
+function reportAmountLabel(amount: number): string {
+  return Number.isFinite(amount) ? amount.toFixed(6) : "0"
+}
+
 /**
  * GET - Retrieve tracking analytics for a payment link
  */
@@ -99,16 +109,17 @@ export async function GET(request: NextRequest) {
   try {
     const { searchParams } = new URL(request.url)
     const linkId = searchParams.get("linkId")
+    const signature = searchParams.get("sig")
 
     if (!linkId) {
       return NextResponse.json({ error: "linkId required" }, { status: 400 })
     }
 
-    // Get link stats
     const link = await prisma.paymentLink.findUnique({
       where: { link_id: linkId },
       select: {
         link_id: true,
+        signature: true,
         total_payments: true,
         total_amount: true,
         total_views: true,
@@ -119,8 +130,11 @@ export async function GET(request: NextRequest) {
     if (!link) {
       return NextResponse.json({ error: "Payment link not found" }, { status: 404 })
     }
+    if (!signatureMatches(signature, link.signature)) {
+      return NextResponse.json({ error: "Payment link signature required" }, { status: 403 })
+    }
 
-    // Get recent events
+    // Get recent events (payer addresses are only visible to the signed-link holder)
     let events: any[] = []
     try {
       events = await prisma.paymentLinkEvent.findMany({

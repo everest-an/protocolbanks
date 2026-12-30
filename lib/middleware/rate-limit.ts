@@ -24,8 +24,9 @@ interface WindowEntry {
 
 const windows = new Map<string, WindowEntry>()
 
-// Periodic cleanup every 5 minutes
-setInterval(() => {
+// Periodic cleanup every 5 minutes. Do not keep the process alive solely for
+// this timer (important for unit tests, scripts and serverless teardown).
+const cleanupTimer = setInterval(() => {
   const now = Date.now()
   for (const [key, entry] of windows) {
     if (now > entry.resetAt) {
@@ -33,6 +34,7 @@ setInterval(() => {
     }
   }
 }, 300000)
+cleanupTimer.unref?.()
 
 /**
  * Create a rate limiter for a specific endpoint group
@@ -40,9 +42,11 @@ setInterval(() => {
 export function createRateLimiter(config: RateLimitConfig) {
   return {
     check(request: NextRequest): { error: NextResponse | null; remaining: number } {
-      const identifier = request.headers.get('x-wallet-address')
-        || request.headers.get('x-user-address')
-        || request.headers.get('x-forwarded-for')
+      // Never key on client-asserted wallet headers: an attacker could rotate
+      // x-wallet-address per request to bypass the limiter. Use the platform IP
+      // headers only.
+      const identifier = request.headers.get('x-real-ip')
+        || request.headers.get('x-forwarded-for')?.split(',')[0]?.trim()
         || 'anonymous'
 
       const key = `${request.nextUrl.pathname}:${identifier}`

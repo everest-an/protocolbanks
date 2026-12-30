@@ -251,6 +251,7 @@ export async function processWebhookDeliveries(): Promise<{ processed: number; s
             },
             body: payloadStr,
             signal: controller.signal,
+            redirect: 'manual', // prevent SSRF via a public URL redirecting inward
           });
 
           clearTimeout(timeoutId);

@@ -9,6 +9,7 @@ import { type NextRequest, NextResponse } from "next/server"
 import { prisma } from "@/lib/prisma"
 import crypto from "crypto"
 import { verifySession } from "@/lib/auth/session"
+import { authenticateMerchant, getApiKeyCredentials } from "@/lib/acquiring/merchant-auth"
 
 export const dynamic = "force-dynamic"
 
@@ -26,40 +27,6 @@ function getAppBaseUrl(request: NextRequest): string {
   let url = process.env.NEXT_PUBLIC_APP_URL || "https://www.protocolbanks.com"
   if (!/^https?:\/\//i.test(url)) url = `https://${url}`
   return url.replace(/\/+$/, "")
-}
-
-function getApiKeyCredentials(request: NextRequest): { keyId: string; keySecret: string } | null {
-  const header = request.headers.get("x-api-key") || request.headers.get("authorization")
-  if (!header) return null
-  const value = header.replace(/^Bearer\s+/i, "").trim()
-  const separator = value.indexOf(":")
-  if (separator <= 0) return null
-  return {
-    keyId: value.slice(0, separator),
-    keySecret: value.slice(separator + 1),
-  }
-}
-
-async function authenticateMerchant(request: NextRequest, merchantId?: string) {
-  const credentials = getApiKeyCredentials(request)
-  if (credentials) {
-    const apiKey = await prisma.merchantApiKey.findUnique({
-      where: { key_id: credentials.keyId },
-      include: { merchant: true },
-    })
-    if (!apiKey) return null
-    const suppliedHash = crypto.createHash("sha256").update(credentials.keySecret).digest("hex")
-    const supplied = Buffer.from(suppliedHash, "utf8")
-    const expected = Buffer.from(apiKey.key_secret_hash, "utf8")
-    if (supplied.length !== expected.length || !crypto.timingSafeEqual(supplied, expected)) return null
-    if (apiKey.merchant.status !== "active") return null
-    if (merchantId && merchantId !== apiKey.merchant_id) return null
-    return apiKey.merchant
-  }
-
-  const session = await verifySession()
-  if (!session || !merchantId) return null
-  return prisma.merchant.findFirst({ where: { id: merchantId, user_id: session.userId } })
 }
 
 // Create order

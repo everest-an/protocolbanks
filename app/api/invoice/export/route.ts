@@ -9,8 +9,57 @@
  * via browser print (Ctrl+P → Save as PDF).
  */
 
+import { timingSafeEqual } from 'node:crypto'
 import { type NextRequest, NextResponse } from 'next/server';
 import { prisma } from "@/lib/prisma"
+
+const HTML_ESCAPES: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }
+function escapeHtml(value: unknown): string {
+  return String(value ?? '').replace(/[&<>"']/g, (char) => HTML_ESCAPES[char] || char)
+}
+
+/**
+ * Every invoice field interpolated into the printable HTML must be escaped:
+ * an authenticated creator could otherwise store HTML/JS in description,
+ * merchant name or metadata and have it run on this origin when a payer opens
+ * the signed export link.
+ */
+function escapeInvoiceForHtml(invoice: any): any {
+  const metadata = invoice.metadata && typeof invoice.metadata === 'object' ? invoice.metadata : null
+  return {
+    ...invoice,
+    invoice_id: escapeHtml(invoice.invoice_id),
+    status: escapeHtml(invoice.status),
+    merchant_name: invoice.merchant_name == null ? invoice.merchant_name : escapeHtml(invoice.merchant_name),
+    recipient_address: escapeHtml(invoice.recipient_address),
+    paid_by: invoice.paid_by == null ? invoice.paid_by : escapeHtml(invoice.paid_by),
+    description: invoice.description == null ? invoice.description : escapeHtml(invoice.description),
+    token: invoice.token == null ? invoice.token : escapeHtml(invoice.token),
+    amount: escapeHtml(invoice.amount),
+    amount_fiat: invoice.amount_fiat == null ? invoice.amount_fiat : escapeHtml(invoice.amount_fiat),
+    fiat_currency: invoice.fiat_currency == null ? invoice.fiat_currency : escapeHtml(invoice.fiat_currency),
+    tx_hash: invoice.tx_hash == null ? invoice.tx_hash : escapeHtml(invoice.tx_hash),
+    chain: invoice.chain == null ? invoice.chain : escapeHtml(invoice.chain),
+    chain_id: invoice.chain_id == null ? invoice.chain_id : escapeHtml(invoice.chain_id),
+    memo: invoice.memo == null ? invoice.memo : escapeHtml(invoice.memo),
+    category: invoice.category == null ? invoice.category : escapeHtml(invoice.category),
+    group_name: invoice.group_name == null ? invoice.group_name : escapeHtml(invoice.group_name),
+    metadata: metadata
+      ? {
+          ...metadata,
+          customerName: metadata.customerName == null ? metadata.customerName : escapeHtml(metadata.customerName),
+          customerEmail: metadata.customerEmail == null ? metadata.customerEmail : escapeHtml(metadata.customerEmail),
+        }
+      : metadata,
+  }
+}
+
+function invoiceSignatureMatches(supplied: unknown, expected: unknown): boolean {
+  if (typeof supplied !== 'string' || typeof expected !== 'string' || !expected) return false
+  const a = Buffer.from(supplied, 'utf8')
+  const b = Buffer.from(expected, 'utf8')
+  return a.length === b.length && timingSafeEqual(a, b)
+}
 
 function formatAddress(addr: string): string {
   return `${addr.slice(0, 6)}...${addr.slice(-4)}`;
@@ -251,13 +300,13 @@ export async function GET(request: NextRequest) {
       // Fall through to mock
     }
 
-    // Auth Check 2:
-    if (invoice && invoice.signature && invoice.signature !== signature) {
+    // Auth Check 2: real invoices require the signed-link signature.
+    if (invoice && !invoiceSignatureMatches(signature, invoice.signature)) {
         return NextResponse.json({ error: "Invalid signature" }, { status: 403 })
     }
 
-    // Mock invoice for development/demo
-    if (!invoice && process.env.NEXT_PUBLIC_ALLOW_DEMO_MODE !== 'false') {
+    // Mock invoice for local development/demo only — never in production.
+    if (!invoice && process.env.NODE_ENV !== 'production' && process.env.NEXT_PUBLIC_ALLOW_DEMO_MODE !== 'false') {
       invoice = {
         invoice_id: invoiceId,
         amount: '100.00',
@@ -296,7 +345,7 @@ export async function GET(request: NextRequest) {
       }
     }
 
-    const html = generateInvoiceHTML(invoice);
+    const html = generateInvoiceHTML(escapeInvoiceForHtml(invoice));
 
     return new NextResponse(html, {
       headers: {

@@ -5,7 +5,7 @@
 import { type NextRequest, NextResponse } from "next/server"
 import { prisma } from "@/lib/prisma"
 import { withAuth } from "@/lib/middleware/api-auth"
-import { markAcquiringOrderPaid } from "@/lib/acquiring/settlement"
+import { sessionOwnsMerchant } from "@/lib/acquiring/merchant-auth"
 
 export async function GET(
   request: NextRequest,
@@ -38,10 +38,13 @@ export async function GET(
       order.status = "expired"
     }
 
+    // Public checkout projection: never expose merchant webhook URL, payer
+    // identity or internal row id.
+    const { notify_url: _notifyUrl, payer_address: _payerAddress, id: _id, ...publicOrder } = order
     return NextResponse.json({
       success: true,
       order: {
-        ...order,
+        ...publicOrder,
         merchant_name: merchant?.name,
         merchant_logo: merchant?.logo_url,
         merchant_wallet_address: merchant?.wallet_address,
@@ -61,33 +64,39 @@ export async function PATCH(
   return withAuth(async (req, callerAddress) => {
     try {
       const { orderNo } = await params
+      const existing = await prisma.acquiringOrder.findUnique({ where: { order_no: orderNo } })
+      if (!existing) {
+        return NextResponse.json({ error: "Order not found" }, { status: 404 })
+      }
+      // Only the owning merchant (session or merchant API key) may mutate an order.
+      if (!(await sessionOwnsMerchant(req, existing.merchant_id))) {
+        return NextResponse.json({ error: "Forbidden" }, { status: 403 })
+      }
       const body = await req.json()
       const { status, payment_method, payer_address, tx_hash } = body
 
+      // Marking paid requires on-chain verification via the public verify endpoint;
+      // never accept a client-supplied tx hash as proof of payment here.
       if (status === "paid") {
-        if (!tx_hash || !/^0x[a-fA-F0-9]{64}$/.test(String(tx_hash))) {
-          return NextResponse.json({ error: "A valid transaction hash is required" }, { status: 400 })
-        }
-        const existing = await prisma.acquiringOrder.findUnique({ where: { order_no: orderNo } })
-        if (!existing) {
-          return NextResponse.json({ error: "Order not found" }, { status: 404 })
-        }
-        const settled = await markAcquiringOrderPaid({
-          orderId: existing.id,
-          txHash: String(tx_hash).toLowerCase(),
-          payerAddress: payer_address || null,
-          paymentMethod: payment_method || "manual",
-        })
-        return NextResponse.json({ success: true, order: settled.order })
+        return NextResponse.json(
+          {
+            error:
+              "Use POST /api/acquiring/orders/{orderNo}/verify with the on-chain transaction hash to settle this order",
+          },
+          { status: 409 },
+        )
+      }
+      if (!["expired", "cancelled", "failed"].includes(String(status))) {
+        return NextResponse.json({ error: "Invalid order status transition" }, { status: 400 })
       }
 
-      const updateData: any = {
+      const updateData: { status: string; updated_at: Date; payment_method?: string; payer_address?: string; tx_hash?: string } = {
         status,
         updated_at: new Date(),
       }
-      if (payment_method) updateData.payment_method = payment_method
-      if (payer_address) updateData.payer_address = payer_address
-      if (tx_hash) updateData.tx_hash = tx_hash
+      if (typeof payment_method === "string") updateData.payment_method = payment_method
+      if (typeof payer_address === "string") updateData.payer_address = payer_address
+      if (typeof tx_hash === "string" && /^0x[a-fA-F0-9]{64}$/.test(tx_hash)) updateData.tx_hash = tx_hash
 
       const order = await prisma.acquiringOrder.update({
         where: { order_no: orderNo },

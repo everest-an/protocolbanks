@@ -52,9 +52,9 @@ export const POST = withPaymentRequired({
   //   return (tokens / 1000 * 0.001).toFixed(6)
   // },
 
-  // Optional: Skip payment for test mode
+  // Optional: Skip payment for test mode (local/test only; never in production)
   skipPaymentCheck: (request) => {
-    return request.headers.get("x-test-mode") === "true"
+    return process.env.NODE_ENV !== "production" && request.headers.get("x-test-mode") === "true"
   },
 
   // Optional: Payment success callback
@@ -130,8 +130,8 @@ export async function GET() {
       },
     },
     testMode: {
-      enabled: true,
-      description: "Add 'X-Test-Mode: true' header to skip payment for testing",
+      enabled: process.env.NODE_ENV !== "production",
+      description: "Local/testing only: X-Test-Mode is ignored in production.",
     },
   })
 }
