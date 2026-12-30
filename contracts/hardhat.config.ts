@@ -28,6 +28,16 @@ const config: HardhatUserConfig = {
         version: "0.8.20",
         settings: { optimizer: { enabled: true, runs: 200 } },
       },
+      // TRON TVM: no PUSH0 (shanghai/cancun opcodes) — pin the Nile settlement
+      // contract to the conservative paris target.
+      "contracts/tradefi/LocalSettlement.sol": {
+        version: "0.8.20",
+        settings: { optimizer: { enabled: true, runs: 200 }, evmVersion: "paris" },
+      },
+      "contracts/tradefi/MockUSDT.sol": {
+        version: "0.8.20",
+        settings: { optimizer: { enabled: true, runs: 200 }, evmVersion: "paris" },
+      },
     },
   },
   networks: {

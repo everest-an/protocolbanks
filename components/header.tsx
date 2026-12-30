@@ -53,6 +53,7 @@ export function Header() {
   const logoTextSrc = mounted && resolvedTheme === 'light' ? '/logo-text-black.png' : '/logo-text-white.png'
 
   const navItems = [
+    { href: "/invest", label: "TradeFi", icon: TrendingUp },
     { href: "/agent-api", label: "Agent API", icon: Code2 },
     { href: "/sandbox", label: "Sandbox", icon: Terminal },
     { href: "/agent-commerce", label: "Commerce", icon: ShoppingBag },

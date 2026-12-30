@@ -1,0 +1,42 @@
+# I1a 前端修复交接记录（空字段防御与 503 SIMULATION_UNAVAILABLE）
+
+- **步骤**：I1a 前端缺陷修复（真实接口 `risk: null` 及多字段缺失崩溃 + 跟单确认 `503 SIMULATION_UNAVAILABLE` 拦截）
+- **负责人**：Gemini（前端负责人）
+- **基线 SHA + 未提交差异摘要**：基线 `e2214cd0`（`main`）；仅修改当前 `/Users/aricredemption/Projects/Protocol-Bank` 前端文件，未修改后端 API、数据库、合约或集成树，未执行提交/推送或真实资金操作。
+- **前置证据**：`docs/tradefi/evidence/F1-HANDOFF.md`（PASS）、`docs/tradefi/evidence/F2-HANDOFF.md`（PASS）、`docs/tradefi/evidence/F3-HANDOFF.md`（PASS）
+- **修改文件**：
+  - `lib/tradefi/types.ts`：`Strategy` 与 `StrategyDetail` 中 `risk`、`source`、`leaderId`、`leaderName`、`leaderVerified`、`revisionId`、`startedAt`、`days`、`updatedAt`、`thesis`、`lossScenario`、`feeBps`、`curve`、`capacityRemaining`、`version`、`status` 全部显式允许 `null`；`Leader` 中 `displayName`、`verified`、`strategies` 显式允许 `null`。
+  - `lib/tradefi/format.ts`：
+    - `riskLabel(null | undefined | unknown)` 返回 `{ label: "风险暂无数据", tone: "missing" }`（绝不崩溃，绝不伪造低风险）。
+    - `sourceLabel(null | undefined | unknown)` 返回 `"来源暂无数据"`。
+    - 新增 `formatDateOnly`、`formatDays`、`formatFeeBps`、`formatAuthorName`、`formatCreatorStrategiesHeading`（`displayName` 为 `null`/空串/纯空白时回退 `"我的策略"`，绝不拼接 `"null 的策略版本"`），缺失一律展示 `"暂无数据"`（绝不伪造 `0 天`、`0.00%` 或崩溃 `.slice(0, 10)`）。
+    - `formatUtcTimestamp(null)` 返回 `"暂无数据"`，`isStaleTimestamp(null)` 返回 `false`（区分无更新时间与超 24h 陈旧）。
+  - `lib/tradefi/client.ts`：
+    - 同源写请求（`POST`/`PUT`/`PATCH`/`DELETE`）复用项目既有 `lib/security/client-security.ts` 的 `getCSRFToken()`（请求 `/api/csrf` 并附带 `x-csrf-token` 请求头），同时完整保留 `Idempotency-Key`、`Content-Type: application/json` 与 `credentials: "include"`；`GET` 请求不触发 `/api/csrf` 且不附带 `x-csrf-token`。
+    - 当 `/api/csrf` 不可用或未返回有效 token 时直接抛出 `TradefiApiError(403, { code: "CSRF_TOKEN_UNAVAILABLE", ... })`，阻断写入且不误报成功。
+    - 完整保留后端校验与错误体透传：兼容 TradeFi 嵌套 `{ error: { code, message, retryable } }` 与 `security-middleware` 字符串 `{ error: "CSRF token mismatch" }` / `{ error: "Unauthorized" }`，对 `401`（`UNAUTHORIZED`）、`403`（`FORBIDDEN`）、`503`（`SIMULATION_UNAVAILABLE`）及缺少 `data` 的异常响应均抛出 `TradefiApiError`，绝不误报成功。
+    - `listLeaders()` 过滤 `leaderId: null` 并容错单条失败。
+  - `lib/tradefi/mock-adapter.ts`：策略列表筛选与 `age` 排序对 `days: null` 做空安全处理（缺失排末尾，不伪造 `0`）。
+  - `app/(products)/invest/page.tsx`：首页精选策略卡片适配 `risk.tone === "missing"` 中性灰态、`formatDays(s.days)` 与缺失风险摘要。
+  - `app/(products)/invest/discover/page.tsx`：修复策略广场 `riskInfo.tone` 崩溃，全面覆盖风险、来源、收益、回撤、日期、时长、作者与版本缺失展示。
+  - `app/(products)/invest/strategies/[id]/page.tsx`：修复详情页 `riskInfo.tone`、`startedAt.slice`、`feeBps / 100`、`curve.length` 崩溃与伪造零值问题；当曲线 `null` 或少于 2 点时展示「暂无净值曲线数据」空态；当 `previewFollow` 或 `createFollow` 返回 `503 SIMULATION_UNAVAILABLE` 时展示明确错误横幅（「模拟执行服务暂不可用（503 SIMULATION_UNAVAILABLE）：本次模拟跟单未生效，未创建跟随记录」），不设置 `createdFollowId`，不跳转，不显示成功。
+  - `app/(products)/invest/creator/page.tsx`：修复第 207 行 `leader.displayName` 为空时出现 `"null 的策略版本"`（改为 `formatCreatorStrategiesHeading(leader?.displayName)` 并加 `data-testid="creator-strategies-heading"`）；补充 `leader.strategies` 数组与 `s.revisionId` 空值守卫；对创建草稿、新建版本、发布版本校验返回体 `data` 并透传 `[HTTP status · code]` 后端错误，绝不误报成功。
+  - `__tests__/tradefi/tradefi-contract.test.ts`：覆盖空值（含 `formatCreatorStrategiesHeading(null/""/"   ")`）、合法同源写请求复用 `/api/csrf` + `x-csrf-token` + `Idempotency-Key` + `credentials: "include"`、`GET` 不附带 CSRF、缺凭据 `401`/`403` 及 `/api/csrf` 不可用拒绝、以及 `503 SIMULATION_UNAVAILABLE` 不误报成功回归（共 18 项单测）。
+  - `tests/ui/tradefi/i1a-regression.spec.ts`：覆盖 `NEXT_PUBLIC_TRADEFI_MOCK_ADAPTER=false` 下 `/api/csrf` 桩、`/invest/creator` 空 `displayName` 不渲染 `"null 的策略版本"`、`POST /api/tradefi/v1/follows` 携带 `x-csrf-token` 与 `idempotency-key`、全空字段策略及 `503 SIMULATION_UNAVAILABLE` 三视口端到端回归。
+- **正例及预设反例**：
+  - 正例：完整字段策略与有名称作者正常显示风险色标、来源、净值曲线、2 bps 费率与「`Alpha Desk Quant 的策略版本`」；同源写请求自动附带 `x-csrf-token` + `Idempotency-Key` + `credentials: "include"` 并在后端返回 200/201 时成功；原有 10 项 F1–F3 契约与分账守卫单测全部通过。
+  - 反例：真实接口返回 `displayName: null`、空字符串或全空策略字段时零崩溃、不出现 `"null 的策略版本"` 且不伪造零值/低风险；缺凭据（`401 UNAUTHORIZED`、`403 FORBIDDEN` / `CSRF token mismatch`、`/api/csrf` 不可用 `CSRF_TOKEN_UNAVAILABLE`）与 `503 SIMULATION_UNAVAILABLE` 均抛出 `TradefiApiError` 并在 UI 显示明确错误，绝不误报成功或跳转。
+- **命令/浏览器操作及退出码**：
+  - 离线静态与契约单测：`pnpm exec tsc --noEmit && pnpm exec jest __tests__/tradefi/tradefi-contract.test.ts --no-cache` → exit `0`（0 TS error；**18/18 PASS**，0.608s）
+  - 浏览器实机回归（`i1a-regression.spec.ts` + `f1.spec.ts` + `f2.spec.ts`）：**未执行（BLOCKED）**——此前 `client:run_command` 申请本机环回网络权限被用户拒绝，按 `GEMINI.md V2` 不重复申请、不绕过权限控制。
+- **预期/实际**：
+  - 静态类型与单元测试：预期 0 错误、18/18 通过 → 实际 **PASS**（exit `0`）。
+  - 浏览器实机回归与 `docs/tradefi/evidence/i1a/*.png` 截图：因网络权限拒绝尚未生成 → **BLOCKED**（严禁标记为 PASS）。
+- **脱敏证据位置**：
+  - 单测与回归脚本：`__tests__/tradefi/tradefi-contract.test.ts`、`tests/ui/tradefi/i1a-regression.spec.ts`
+  - 迭代日志：`docs/tradefi/evidence/GEMINI-PROGRESS.md`
+  - 待复验截图目录：`docs/tradefi/evidence/i1a/`（待浏览器复验后生成）
+- **结论**：**BLOCKED**（代码修复、TypeScript 编译与 18/18 本地回归单测已通过；浏览器三视口与实机联调回归待权限放行或同源集成树执行后补齐）
+- **下步**：获准本机环回权限后（或由协调者在集成树）运行：
+  1. 以 `NEXT_PUBLIC_TRADEFI_MOCK_ADAPTER=false` 启动单实例服务并运行 `PLAYWRIGHT_BASE_URL=http://localhost:<port> pnpm exec playwright test -c tests/ui/tradefi/playwright.tradefi.config.ts i1a-regression.spec.ts`
+  2. 以默认模拟模式回归 `f1.spec.ts` 与 `f2.spec.ts`，补齐 `docs/tradefi/evidence/i1a/*.png` 后将本项更新为 `PASS`。

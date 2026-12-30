@@ -107,6 +107,68 @@ jobs:
         env:
           TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/protocol_test
 
+  tradefi-signal-integration:
+    name: TradeFi signal store (Postgres)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: tradefi_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 10
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Apply TradeFi B1 + signal schema
+        run: |
+          node - <<'NODE'
+          const fs = require('node:fs')
+          const { Client } = require('pg')
+          ;(async () => {
+            const client = new Client({ connectionString: process.env.TEST_DATABASE_URL, ssl: false })
+            await client.connect()
+            try {
+              for (const file of ['scripts/tradefi-b1.sql', 'scripts/tradefi-signals.sql']) {
+                await client.query(fs.readFileSync(file, 'utf8'))
+              }
+            } finally {
+              await client.end()
+            }
+          })().catch((error) => {
+            console.error(error)
+            process.exit(1)
+          })
+          NODE
+        env:
+          TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/tradefi_test
+
+      - name: Signal store integration tests
+        run: pnpm exec jest __tests__/tradefi/signal-store.test.ts --runInBand
+        env:
+          TRADEFI_SIGNAL_INTEGRATION: "1"
+          TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/tradefi_test
+
   go-services:
     name: Go services
     runs-on: ubuntu-latest

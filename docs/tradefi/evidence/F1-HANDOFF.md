@@ -1,0 +1,33 @@
+# F1 阶段交接记录（首页与发现广场）
+
+- **步骤**：F1（`/invest` 模拟资产总览 + `/invest/discover` 策略与已授权交易员双视图发现广场）
+- **负责人**：Gemini（前端负责人）
+- **基线 SHA + 未提交差异摘要**：基线 `e2214cd0`（`main`）；仅新增/修改 TradeFi 前端页面、组件、客户端契约适配层、非破坏性导航入口与前端测试，未修改任何后端 API、数据库、合约、密钥或旧支付业务逻辑。
+- **前置证据**：`docs/tradefi/evidence/PHASE-0-HANDOFF.md`（PASS）
+- **修改文件**：
+  - `components/tradefi/tradefi-shell.tsx`
+  - `components/tradefi/tron-readonly-card.tsx`
+  - `app/(products)/invest/layout.tsx`
+  - `app/(products)/invest/page.tsx`
+  - `app/(products)/invest/discover/page.tsx`
+  - `app/(products)/layout.tsx`（为产品区 Flex 主容器补充 `min-w-0`，修复 768px 平板横向溢出根因）
+  - `lib/products-config.ts`、`components/header.tsx`（新增 TradeFi 入口，保留 `/pay`、`/balances`、`/history`、`/strategy`、`/leaderboard`、`/trading`）
+  - `tests/ui/tradefi/playwright.tradefi.config.ts`、`tests/ui/tradefi/f1.spec.ts`
+- **正例及预设反例**：
+  - 正例：匿名访问无需钱包签名即可浏览 `/invest` 与 `/invest/discover`；`/invest` 突出模拟资产（`5,000.51 USDT`）、昨日变化、净盈亏、隔离预算与主操作；`/invest/discover` 支持量化策略/已授权真人带单双视图、风险/运行时长/最大回撤筛选、分享链接复制；`TronLink 只读钱包` 独立显示 `2,500.00 tUSDT (tron-nile)` 且绝不计入模拟资产。
+  - 反例：默认按最大回撤升序排序（不按单一收益率盲目排榜），缺失指标显示 `--`（绝不显示 `0`）且排在末尾；未授权公开观察地址被单独隔离为「仅观察 · 不可跟单」，不标注为带单员；搜索无结果展示空态与一键重置；TRON 未绑定（409）展示 `余额：--` 而非 `0.00`；主网（`tron-mainnet`）发出明确警示且不请求签名。
+- **命令/浏览器操作及退出码**：
+  - `pnpm exec tsc --noEmit && pnpm exec jest __tests__/tradefi/tradefi-contract.test.ts` → exit `0`（0 TS error；Jest 10/10 PASS）
+  - `PLAYWRIGHT_BASE_URL=http://localhost:3200 pnpm exec playwright test -c tests/ui/tradefi/playwright.tradefi.config.ts f1.spec.ts` → exit `0`（14.9s）
+- **预期/实际**：
+  - 首次回归发现 `/invest` 在 `768×1024` 横向溢出 `66px`（根因：`app/(products)/layout.tsx` 缺 `min-w-0` 且平板侧栏展开后 3 列卡片过挤）。
+  - 修复真实布局后复验：390×844、768×1024、1440×900 三视口横向溢出均 `<= 2px`，控制台错误 `0`，`/pay` 与 `/trading` 旧入口回归通过；人工目视复核 `invest-home-tablet-768x1024.png` 与 `invest-home-mobile-390x844.png` 无遮挡无裁切。
+- **脱敏证据位置**：
+  - `docs/tradefi/evidence/f1/invest-home-mobile-390x844.png`
+  - `docs/tradefi/evidence/f1/invest-home-tablet-768x1024.png`
+  - `docs/tradefi/evidence/f1/invest-home-desktop-1440x900.png`
+  - `docs/tradefi/evidence/f1/invest-discover-mobile-390x844.png`
+  - `docs/tradefi/evidence/f1/invest-discover-tablet-768x1024.png`
+  - `docs/tradefi/evidence/f1/invest-discover-desktop-1440x900.png`
+- **结论**：**PASS**
+- **下步**：进入 F2（策略详情、模拟跟随配置与跟随详情管理）。

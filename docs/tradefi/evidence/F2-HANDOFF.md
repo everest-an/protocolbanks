@@ -1,0 +1,27 @@
+# F2 阶段交接记录（策略详情、跟单配置与跟随管理）
+
+- **步骤**：F2（`/invest/strategies/[id]` 策略详情与跟单配置 + `/invest/follows/[id]` 跟随详情、暂停/恢复/退出）
+- **负责人**：Gemini（前端负责人）
+- **基线 SHA + 未提交差异摘要**：基线 `e2214cd0`（`main`）；仅新增 F2 前端页面、客户端模拟状态持久化与 F2 端到端测试。
+- **前置证据**：`docs/tradefi/evidence/F1-HANDOFF.md`（PASS）
+- **修改文件**：
+  - `app/(products)/invest/strategies/[id]/page.tsx`
+  - `app/(products)/invest/follows/[id]/page.tsx`
+  - `tests/ui/tradefi/f2.spec.ts`
+- **正例及预设反例**：
+  - 正例：分享链接（`?ref=partner_a`）直达策略详情并记录匿名归因；展示作者、版本、风险原因与典型亏损情景、7/30/90 日净值曲线与 BTC 基准对比、最差回撤、2 bps 费用、容量与更新时间；完整走通预算→限额/退出规则→预览→勾选条款→确认→跳转跟随详情→暂停→恢复→停止；固定回放盈利样本 `flw-replay-win` 精确核对 `+9.958000 USDT` 净盈亏与 `0.042000 USDT` 费用，亏损样本 `flw-replay-loss` 精确核对 `-10.038000 USDT` 净盈亏与 `0.038000 USDT` 费用。
+  - 反例：私有/未公开策略返回 404 UI；超可用预算返回 422 拦截；过期预览返回 409 `PREVIEW_EXPIRED` 且不创建跟随；点击拒绝确认不创建跟随；修改预算使既有预览失效；数据超 24 小时展示陈旧提醒；`flw-stopping-residual` 在 HTTP 202 停止中与残余 `0.00040000 BTC` 场景下，页面刷新（`page.reload()`）后依然保持「停止中」与残余仓位提示，绝不误报为已平仓。
+- **命令/浏览器操作及退出码**：
+  - `pnpm exec tsc --noEmit && pnpm exec jest __tests__/tradefi/tradefi-contract.test.ts` → exit `0`
+  - `PLAYWRIGHT_BASE_URL=http://localhost:3200 pnpm exec playwright test -c tests/ui/tradefi/playwright.tradefi.config.ts f2.spec.ts` → exit `0`（13.8s）
+- **预期/实际**：
+  - 390×844、768×1024、1440×900 三视口横向溢出均 `<= 2px`，控制台错误 `0`，曲线与双栏/单栏布局清晰可读，全部正反例交互与刷新持久化断言通过。
+- **脱敏证据位置**：
+  - `docs/tradefi/evidence/f2/strategy-detail-mobile-390x844.png`
+  - `docs/tradefi/evidence/f2/strategy-detail-tablet-768x1024.png`
+  - `docs/tradefi/evidence/f2/strategy-detail-desktop-1440x900.png`
+  - `docs/tradefi/evidence/f2/follow-stopping-mobile-390x844.png`
+  - `docs/tradefi/evidence/f2/follow-stopping-tablet-768x1024.png`
+  - `docs/tradefi/evidence/f2/follow-stopping-desktop-1440x900.png`
+- **结论**：**PASS**
+- **下步**：进入 F3（持仓流水、作者工作台、分账账单与测试领取预览）。

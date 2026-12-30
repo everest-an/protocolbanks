@@ -1,0 +1,27 @@
+# F3 阶段交接记录（持仓流水、作者发布与分账测试领取）
+
+- **步骤**：F3（`/invest/portfolio` 持仓与流水 + `/invest/creator` 作者发布与版本管理 + `/invest/statements` 分账账单与 TRON Nile 测试领取预览）
+- **负责人**：Gemini（前端负责人）
+- **基线 SHA + 未提交差异摘要**：基线 `e2214cd0`（`main`）；仅新增 F3 前端页面、契约单元测试与 F3 端到端回归测试，未改动后端/数据库/合约或旧支付代码。
+- **前置证据**：`docs/tradefi/evidence/F2-HANDOFF.md`（PASS）
+- **修改文件**：
+  - `app/(products)/invest/portfolio/page.tsx`
+  - `app/(products)/invest/creator/page.tsx`
+  - `app/(products)/invest/statements/page.tsx`
+  - `lib/tradefi/mock-adapter.ts`（补充 Node 单测环境钱包场景内存回退）
+  - `__tests__/tradefi/tradefi-contract.test.ts`
+  - `tests/ui/tradefi/f3.spec.ts`
+- **正例及预设反例**：
+  - 正例：`/invest/portfolio` 支持持仓、成交、订单、流水四标签切换与 6/8 位原始精度展示，并独立挂载 `TronReadonlyCard`；`/invest/creator` 支持已核验信号源创建草稿、新建版本（`expectedVersion`）、发布版本（披露旧跟随不自动迁移）与分享链接复制；`/invest/statements` 精确展示 `SETTLEMENT.md` 有渠道归属（`0.042000` → 作者 `0.012600` / 渠道 `0.006300` / 平台 `0.023100`）与无渠道直客归属（`0.042000` → 作者 `0.012600` / 平台 `0.029400`），且已注资（`funded`）账单在 TRON Nile 正常钱包下可生成只读测试领取预览（`tron-nile` / `12600 units`）。
+  - 反例：未核验信号源创建策略返回 403 拒绝；未到账（`pending`）、未结争议（`disputed`）、未绑定钱包（`WALLET_UNBOUND` 409）、主网链不符（`tron-mainnet` → `WRONG_NETWORK` 409）、地址切换不符（`ADDRESS_MISMATCH` 409）全部拦截领取并展示错误横幅，绝不显示可付款成功，绝不请求主网交易签名；发起异议后账单立即冻结为 `disputed` 并阻断领取；旧支付入口 `/pay`、`/balances`、`/trading` 回归无崩溃。
+- **命令/浏览器操作及退出码**：
+  - `pnpm exec tsc --noEmit && pnpm exec jest __tests__/tradefi/tradefi-contract.test.ts` → exit `0`（0 TS error；Jest 10/10 PASS）
+  - `PLAYWRIGHT_BASE_URL=http://localhost:3200 pnpm exec playwright test -c tests/ui/tradefi/playwright.tradefi.config.ts f3.spec.ts` → exit `0`（21.2s）
+- **预期/实际**：
+  - 390×844、768×1024、1440×900 三视口横向溢出均 `<= 2px`，控制台错误 `0`，全部正反例、分账守卫与旧支付回归全部通过。
+- **脱敏证据位置**：
+  - `docs/tradefi/evidence/f3/portfolio-{mobile-390x844,tablet-768x1024,desktop-1440x900}.png`
+  - `docs/tradefi/evidence/f3/creator-{mobile-390x844,tablet-768x1024,desktop-1440x900}.png`
+  - `docs/tradefi/evidence/f3/statements-{mobile-390x844,tablet-768x1024,desktop-1440x900}.png`
+- **结论**：**PASS**
+- **下步**：向 GPT Sol 交付完整前端交接包（`docs/tradefi/evidence/SOL-HANDOFF.md`），停止独立开发，等待后端 B1–B4/C2 就绪后按 `I1a–I1e` 滚动联调。
