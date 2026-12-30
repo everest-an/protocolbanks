@@ -11,7 +11,6 @@ const publishSchema = z.object({
 }).strict()
 
 export async function POST(request: NextRequest, context: { params: Promise<{ id: string }> }) {
-  const store = new StrategyStore(pool())
   const auth = await followIdentity(request, true)
   if (auth.error) return auth.error
   const { id } = await context.params
@@ -20,6 +19,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
   const parsed = publishSchema.safeParse(body)
   if (!parsed.success) return failure('INVALID_INPUT', 400)
   try {
+    const store = new StrategyStore(pool())
     return success(await store.publish(auth.owner!, id, parsed.data))
   } catch (error) { return strategyFailure(error) }
 }

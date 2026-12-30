@@ -17,7 +17,7 @@ const patchSchema = z
     thesis: z.string().trim().max(1200).nullable().optional(),
     tags: z.array(z.string().trim().min(1).max(24)).max(8).optional(),
     family: z.enum(["momentum", "mean_reversion", "funding_carry"]).optional(),
-    params: z.record(z.unknown()).optional(),
+    params: z.record(z.string(), z.unknown()).optional(),
     visibility: z.enum(["private", "unlisted", "public"]).optional(),
   })
   .refine((value) => Object.keys(value).length > 0, { message: "No fields to update" })

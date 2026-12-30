@@ -1,4 +1,5 @@
 import { parseDiscoveryQuery, mapStrategy } from '@/lib/server/tradefi/discovery'
+import { publicLeaderId } from '@/lib/server/tradefi/public-id'
 
 describe('public strategy discovery contract', () => {
   test('validates filters and pagination', () => {
@@ -8,6 +9,15 @@ describe('public strategy discovery contract', () => {
     expect(() => parseDiscoveryQuery(new URLSearchParams('minDays=-1'))).toThrow()
   })
   test('returns unknown metrics as null, never fabricated zero', () => {
-    expect(mapStrategy({ id: 's', name: 'S', kind: 'rules', author_id: 'a', published_revision_id: 'r' })).toMatchObject({ id: 's', leaderId: 'a', revisionId: 'r', risk: null, source: null, startedAt: null, days: null, netReturnBps: null, maxDrawdownBps: null, updatedAt: null })
+    const mapped = mapStrategy({ id: 's', name: 'S', kind: 'rules', author_id: 'internal-user-id', published_revision_id: 'r' })
+    expect(mapped).toMatchObject({ id: 's', leaderId: publicLeaderId('internal-user-id'), revisionId: 'r', risk: null, source: null, startedAt: null, days: null, netReturnBps: null, maxDrawdownBps: null, updatedAt: null })
+    expect(mapped.leaderId).toMatch(/^ldr_[0-9a-f]{20}$/)
+    expect(JSON.stringify(mapped)).not.toContain('internal-user-id')
+  })
+
+  test('public leader ids are stable pseudonyms and reject raw ids', () => {
+    expect(publicLeaderId('user-a')).toBe(publicLeaderId('user-a'))
+    expect(publicLeaderId('user-a')).not.toBe(publicLeaderId('user-b'))
+    expect(publicLeaderId('user-a')).not.toContain('user-a')
   })
 })

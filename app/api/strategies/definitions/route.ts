@@ -15,7 +15,7 @@ const createSchema = z.object({
   summary: z.string().trim().max(300).optional(),
   thesis: z.string().trim().max(1200).optional(),
   family: z.enum(["momentum", "mean_reversion", "funding_carry"]),
-  params: z.record(z.unknown()),
+  params: z.record(z.string(), z.unknown()),
   tags: z.array(z.string().trim().min(1).max(24)).max(8).optional(),
   visibility: z.enum(["private", "unlisted", "public"]).optional(),
 })

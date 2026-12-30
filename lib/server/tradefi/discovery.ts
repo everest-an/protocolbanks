@@ -1,4 +1,5 @@
 import { getTradefiPool } from './db'
+import { publicLeaderId } from './public-id'
 
 function pool() {
   return getTradefiPool('discovery')
@@ -28,7 +29,7 @@ export function parseDiscoveryQuery(params: URLSearchParams) {
 }
 
 export function mapStrategy(row: Record<string, unknown>) {
-  return { id: row.id, name: row.name, kind: row.kind, leaderId: row.author_id, revisionId: row.published_revision_id, risk: null, source: null, startedAt: null, days: null, netReturnBps: null, maxDrawdownBps: null, updatedAt: null, reason: 'METRICS_UNAVAILABLE' }
+  return { id: row.id, name: row.name, kind: row.kind, leaderId: typeof row.author_id === 'string' ? publicLeaderId(row.author_id) : null, revisionId: row.published_revision_id, risk: null, source: null, startedAt: null, days: null, netReturnBps: null, maxDrawdownBps: null, updatedAt: null, reason: 'METRICS_UNAVAILABLE' }
 }
 
 const visible = "s.status = 'published' AND s.published_revision_id IS NOT NULL"
@@ -47,7 +48,13 @@ export async function getStrategy(id: string) {
 }
 
 export async function getLeader(id: string) {
-  const result = await pool().query(`SELECT s.* FROM tradefi_b1_strategies s WHERE ${visible} AND s.author_id=$1 ORDER BY s.id`, [id])
+  if (!/^ldr_[0-9a-f]{20}$/.test(id)) return null
+  const authors = await pool().query(`SELECT DISTINCT s.author_id FROM tradefi_b1_strategies s WHERE ${visible}`)
+  const authorId = authors.rows
+    .map((row) => String(row.author_id))
+    .find((candidate) => publicLeaderId(candidate) === id)
+  if (!authorId) return null
+  const result = await pool().query(`SELECT s.* FROM tradefi_b1_strategies s WHERE ${visible} AND s.author_id=$1 ORDER BY s.id`, [authorId])
   if (!result.rowCount) return null
   return { id, displayName: null, verified: null, strategies: result.rows.map(mapStrategy), reason: 'AUTHOR_PROFILE_UNAVAILABLE' }
 }

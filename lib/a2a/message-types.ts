@@ -35,7 +35,7 @@ export const a2aEnvelopeSchema = z.object({
   jsonrpc: z.literal('2.0'),
   id: z.string().or(z.number()).optional(),
   method: z.enum(A2A_METHODS),
-  params: z.record(z.unknown()),
+  params: z.record(z.string(), z.unknown()),
 })
 
 export type A2AEnvelope = z.infer<typeof a2aEnvelopeSchema>

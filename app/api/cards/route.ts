@@ -17,7 +17,7 @@ import { z } from 'zod'
 
 const createCardSchema = z.object({
   initialAmount: z
-    .number({ required_error: 'initialAmount is required' })
+    .number({ error: 'initialAmount is required' })
     .positive('Amount must be positive')
     .max(10000, 'Maximum card balance is $10,000 USD'),
   label: z.string().max(100).optional(),
@@ -41,7 +41,7 @@ export async function POST(request: NextRequest) {
 
     if (!parsed.success) {
       return NextResponse.json(
-        { error: parsed.error.errors.map(e => e.message).join(', ') },
+        { error: parsed.error.issues.map(e => e.message).join(', ') },
         { status: 400 }
       )
     }

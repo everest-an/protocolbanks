@@ -153,7 +153,7 @@ export const createCommerceQuoteSchema = {
   scope: z.string().describe("What will be delivered."),
   amountUsd: z.number().positive().optional().describe("Optional negotiated amount."),
   deliveryDue: z.string().optional().describe("Optional ISO delivery deadline."),
-  terms: z.record(z.unknown()).optional().describe("Optional refund, dispute and SLA terms."),
+  terms: z.record(z.string(), z.unknown()).optional().describe("Optional refund, dispute and SLA terms."),
   expiresInSeconds: z.number().int().min(60).max(604800).optional().describe("Quote validity."),
 }
 
@@ -169,7 +169,7 @@ export const deliverCommerceOrderSchema = {
   deliveryReceipt: z
     .object({
       format: z.literal("aer1"),
-      receipt: z.record(z.unknown()).optional().describe("Raw AER-1 receipt object."),
+      receipt: z.record(z.string(), z.unknown()).optional().describe("Raw AER-1 receipt object."),
       id: z.string().optional().describe("Hosted zambo.dev receipt UUID."),
       url: z.string().optional().describe("Hosted zambo.dev receipt URL."),
     })
