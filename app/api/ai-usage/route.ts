@@ -29,7 +29,7 @@ const recordSchema = z.object({
   customer: z.string().trim().min(1).max(120).optional(),
   workflow: z.string().trim().min(1).max(120).optional(),
   idempotencyKey: z.string().trim().min(1).max(200).optional(),
-  metadata: z.record(z.unknown()).optional(),
+  metadata: z.record(z.string(), z.unknown()).optional(),
 })
 
 const bodySchema = z.union([

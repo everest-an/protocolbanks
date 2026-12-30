@@ -47,5 +47,5 @@ export const resolveAgentCardSchema = z.object({
 
 /** Format Zod error for API response */
 export function formatValidationError(error: z.ZodError): string {
-  return error.errors.map(e => `${e.path.join('.')}: ${e.message}`).join('; ')
+  return error.issues.map(e => `${e.path.join('.')}: ${e.message}`).join('; ')
 }

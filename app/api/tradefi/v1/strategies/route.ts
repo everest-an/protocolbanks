@@ -22,7 +22,6 @@ export async function GET(request: NextRequest) {
 
 // R7/P2: 作者建草稿（API.md 作者 POST 契约接线）；作者身份只来自会话。
 export async function POST(request: NextRequest) {
-  const store = new StrategyStore(pool())
   const auth = await followIdentity(request, true)
   if (auth.error) return auth.error
   let body: unknown
@@ -30,6 +29,7 @@ export async function POST(request: NextRequest) {
   const parsed = createSchema.safeParse(body)
   if (!parsed.success) return failure('INVALID_INPUT', 400)
   try {
+    const store = new StrategyStore(pool())
     const result = await store.createDraft(auth.owner!, parsed.data)
     return success(result, 201)
   } catch (error) { return strategyFailure(error) }

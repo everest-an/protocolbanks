@@ -3,6 +3,7 @@ import { verifySession } from '@/lib/auth/session'
 import { validateCSRFToken, validateOrigin } from '@/lib/security/security-middleware'
 import { failure } from './http'
 import { FollowError } from './follows'
+import { allowTradefiRequest } from './rate-limit'
 
 export async function followIdentity(request: NextRequest, write: boolean) {
   const session = await verifySession()
@@ -10,6 +11,7 @@ export async function followIdentity(request: NextRequest, write: boolean) {
   if (write && (!validateCSRFToken(request).valid || !validateOrigin(request).valid)) return { error: failure('CSRF_INVALID', 403) }
   const key = request.headers.get('Idempotency-Key')
   if (write && (!key || key.length > 200 || !/^[\x21-\x7e]+$/.test(key))) return { error: failure('IDEMPOTENCY_KEY_REQUIRED', 400) }
+  if (!(await allowTradefiRequest(session.userId, write))) return { error: failure('RATE_LIMITED', 429, true) }
   return { owner: session.userId, key: key ?? '' }
 }
 export function followFailure(error: unknown) {

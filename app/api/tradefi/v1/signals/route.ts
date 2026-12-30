@@ -22,14 +22,14 @@ const schema = z.object({
 export async function POST(request: NextRequest) {
   const auth = await followIdentity(request, true)
   if (auth.error) return auth.error
-  const store = new SignalStore(pool())
   let body: unknown
   try { body = await request.json() } catch { return failure('INVALID_INPUT', 400) }
   const parsed = schema.safeParse(body)
   if (!parsed.success) return failure('INVALID_INPUT', 400)
-  const tick = await pool().query('SELECT price_units FROM paper_sim.market_ticks ORDER BY id DESC LIMIT 1')
-  if (!tick.rowCount) return failure('MARKET_CLOSED', 503, true)
   try {
+    const tick = await pool().query('SELECT price_units FROM paper_sim.market_ticks ORDER BY id DESC LIMIT 1')
+    if (!tick.rowCount) return failure('MARKET_CLOSED', 503, true)
+    const store = new SignalStore(pool())
     const result = await store.accept({ authorId: auth.owner!, revisionId: parsed.data.revisionId }, parsed.data)
     const executions = await runSignalExecutions(
       { signalId: result.signalId, revisionId: parsed.data.revisionId, targetBps: parsed.data.targetBps },

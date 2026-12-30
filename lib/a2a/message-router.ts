@@ -47,7 +47,7 @@ export async function routeA2AMessage(body: unknown): Promise<A2AResponse> {
       undefined,
       A2A_ERROR_CODES.INVALID_REQUEST,
       'Invalid JSON-RPC 2.0 envelope',
-      envelopeParse.error.errors
+      envelopeParse.error.issues
     )
   }
 
@@ -62,7 +62,7 @@ export async function routeA2AMessage(body: unknown): Promise<A2AResponse> {
       id,
       A2A_ERROR_CODES.INVALID_PARAMS,
       `Invalid params for ${method}`,
-      paramsParse.error.errors
+      paramsParse.error.issues
     )
   }
 

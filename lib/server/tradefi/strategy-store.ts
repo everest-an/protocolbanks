@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import type { Pool, PoolClient } from 'pg'
 import { failure } from './http'
+import { publicLeaderId } from './public-id'
 
 type Draft = { name: string; kind: 'rules' | 'leader'; thesis: string; lossScenario: string; signalSourceId: string }
 type Revision = { expectedVersion: number; thesis: string; lossScenario: string }
@@ -86,7 +87,7 @@ export class StrategyStore {
         id: String(row.id),
         name: String(row.name),
         kind: row.kind === 'leader' ? 'leader' : 'rules',
-        leaderId: `self:${String(row.author_id).slice(0, 8)}`,
+        leaderId: publicLeaderId(String(row.author_id)),
         revisionId: String(row.published_revision_id ?? row.latest_revision_id ?? '') || null,
         risk: null,
         source: null,
